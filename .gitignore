@@ -151,3 +151,12 @@ vite.config.ts.timestamp-*
 # Rust / Tauri
 src-tauri/target/
 src-tauri/gen/
+
+# Screenshots
+screenshots/
+
+# Installer build output
+release/
+
+# Written by npm run dist from the build environment
+electron/app-config.json

@@ -1,23 +1,22 @@
 import React, { useState } from 'react';
 import { useStore } from '../store/useStore';
-import { 
-  Minus, 
-  Square, 
-  X, 
-  Search, 
-  ChevronLeft, 
-  ChevronRight, 
-  Bell, 
-  CreditCard
+import {
+  Minus,
+  Square,
+  X,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  Bell,
 } from 'lucide-react';
 import { NotificationPopover } from './NotificationPopover';
-import { NumberTicker } from './ui/NumberTicker';
+import { UpdateButton } from './UpdateButton';
 import { Kbd } from './ui/Kbd';
 
 export const WindowFrame: React.FC = () => {
-  const { 
-    currentUser, 
-    openAuthModal, 
+  const {
+    currentUser,
+    openAuthModal,
     canGoBack,
     canGoForward,
     goBack,
@@ -27,9 +26,9 @@ export const WindowFrame: React.FC = () => {
     runningGameId,
     games,
     sessionElapsedSeconds,
-    minimizeWindow, 
-    toggleMaximizeWindow, 
-    closeWindow 
+    minimizeWindow,
+    toggleMaximizeWindow,
+    closeWindow,
   } = useStore();
 
   const [isNotifOpen, setIsNotifOpen] = useState(false);
@@ -44,158 +43,148 @@ export const WindowFrame: React.FC = () => {
   };
 
   return (
-    <header 
-      data-tauri-drag-region 
+    <header
+      data-tauri-drag-region
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
-      className="h-11 bg-transparent flex items-center justify-between px-3 select-none z-40 shrink-0 relative"
+      className="h-12 bg-bg-app flex items-center justify-between px-3 select-none z-40 shrink-0"
     >
-      {/* Left: Brand Glyph & History Controls */}
-      <div className="flex items-center space-x-3 pointer-events-none">
-        <div className="flex items-center space-x-2">
-          <img 
-            src="/images/logo.png" 
-            alt="OneEngine" 
-            className="w-4 h-4 object-contain rounded"
-          />
-          <span className="text-xs font-semibold tracking-wide text-slate-200">
-            One<span className="text-primary-accent">Engine</span>
-          </span>
-          <span className="text-[10px] text-slate-400 border border-white/5 px-1.5 py-0.2 rounded-full bg-white/[0.04]">
-            v2.6
-          </span>
-        </div>
-
-        {/* Back / Forward Controls */}
-        <div 
-          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-          className="hidden sm:flex items-center space-x-1 pl-2 pointer-events-auto"
+      {/* Left: history nav */}
+      <div
+        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+        className="flex items-center gap-1.5 pl-1"
+      >
+        <button
+          onClick={goBack}
+          disabled={!canGoBack}
+          className={`w-7 h-7 flex items-center justify-center rounded-full transition-surface ${
+            canGoBack
+              ? 'text-slate-300 hover:text-white hover:bg-white/[0.08] active:bg-white/[0.12] cursor-default'
+              : 'text-slate-600 cursor-not-allowed opacity-35'
+          }`}
+          title="Back (Alt+Left or Esc)"
         >
-          <button 
-            onClick={goBack}
-            disabled={!canGoBack}
-            className={`w-7 h-7 flex items-center justify-center rounded-full transition-colors ${
-              canGoBack 
-                ? 'bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white cursor-pointer active:scale-95' 
-                : 'text-slate-600 cursor-not-allowed opacity-40'
-            }`}
-            title="Back"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button 
-            onClick={goForward}
-            disabled={!canGoForward}
-            className={`w-7 h-7 flex items-center justify-center rounded-full transition-colors ${
-              canGoForward 
-                ? 'bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white cursor-pointer active:scale-95' 
-                : 'text-slate-600 cursor-not-allowed opacity-40'
-            }`}
-            title="Forward"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
+          <ChevronLeft className="w-4 h-4" strokeWidth={1.75} />
+        </button>
+        <button
+          onClick={goForward}
+          disabled={!canGoForward}
+          className={`w-7 h-7 flex items-center justify-center rounded-full transition-surface ${
+            canGoForward
+              ? 'text-slate-300 hover:text-white hover:bg-white/[0.08] active:bg-white/[0.12] cursor-default'
+              : 'text-slate-600 cursor-not-allowed opacity-35'
+          }`}
+          title="Forward (Alt+Right)"
+        >
+          <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
+        </button>
       </div>
 
-      {/* Center: Command Palette Trigger */}
-      <div 
+      {/* Center: pill search bar */}
+      <div
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         className="flex-1 max-w-md mx-4 pointer-events-auto"
       >
         <button
           onClick={() => setCommandPaletteOpen(true)}
-          className="w-full bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 rounded-full px-4 py-1.5 flex items-center justify-between text-xs text-slate-400 hover:text-slate-200 transition-all shadow-inner"
+          aria-label="Search games (Ctrl+K or /)"
+          title="Search games (Ctrl+K or /)"
+          className="w-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] hover:border-white/[0.18] rounded-full px-4 py-1.5 flex items-center justify-between text-xs text-slate-300 hover:text-white transition-surface cursor-default shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]"
         >
-          <div className="flex items-center space-x-2">
-            <Search className="w-3.5 h-3.5 text-slate-400" />
-            <span className="truncate">Search games, library, community...</span>
+          <div className="flex items-center gap-2.5">
+            <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" strokeWidth={1.75} />
+            <span className="truncate text-slate-400">Search games…</span>
           </div>
-          <Kbd className="bg-white/10 border-white/10 text-slate-300">Ctrl K</Kbd>
+          <Kbd className="bg-white/[0.06] border-white/10 text-slate-300 rounded-full px-2 py-0.5 text-xs">
+            Ctrl K
+          </Kbd>
         </button>
       </div>
 
-      {/* Right: Live Session Status, Wallet, Profile Chip, Notifications, OS Window Controls */}
-      <div 
+      {/* Right: status + profile + notifications + window controls */}
+      <div
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-        className="flex items-center space-x-2 pointer-events-auto relative"
+        className="flex items-center gap-2 pointer-events-auto relative"
       >
-        {/* Live Running Status Pill */}
+        {/* Running game status indicator */}
         {runningGame && (
-          <div className="hidden lg:flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-tactical-green/10 border border-tactical-green/30 text-tactical-green text-xs tabular-nums">
-            <span className="w-1.5 h-1.5 rounded-full bg-tactical-green animate-pulse" />
-            <span className="truncate max-w-[120px]">{runningGame.title}</span>
-            <span className="text-slate-400">({formatTimer(sessionElapsedSeconds)})</span>
+          <div className="hidden xl:flex items-center gap-2 px-3 py-1 rounded-full bg-success/10 border border-success/25 text-success text-xs tabular-nums">
+            <span className="w-1.5 h-1.5 rounded-full bg-success animate-pulse" />
+            <span className="truncate max-w-[120px] font-medium">{runningGame.title}</span>
+            <span className="text-slate-400 text-xs">({formatTimer(sessionElapsedSeconds)})</span>
           </div>
         )}
 
-        {/* User Wallet Pill */}
-        <div className="hidden md:flex items-center space-x-1.5 px-2.5 py-1 bg-white/5 border border-white/10 rounded-full text-xs tabular-nums">
-          <CreditCard className="w-3 h-3 text-slate-400" />
-          <span className="text-slate-400 text-[11px]">Wallet:</span>
-          <NumberTicker
-            value={currentUser.walletBalance}
-            decimalPlaces={2}
-            prefix="$"
-            className="text-slate-100 font-medium"
-          />
-        </div>
+        {/* A newer launcher is out: one click opens its installer */}
+        <UpdateButton />
 
-        {/* Profile Switcher Trigger */}
-        <button 
-          onClick={openAuthModal}
-          className="flex items-center space-x-2 px-2.5 py-1 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 rounded-full text-xs transition-colors active:scale-95"
-          title="Switch Account"
-        >
-          <img 
-            src={currentUser.avatarUrl} 
-            alt={currentUser.callsign} 
-            className="w-4 h-4 rounded-full border border-white/20" 
-          />
-          <span className="text-slate-200 font-medium hidden sm:inline">{currentUser.callsign}</span>
-          <span className={`w-1.5 h-1.5 rounded-full ${currentUser.status === 'ONLINE' ? 'bg-tactical-green' : 'bg-primary-accent'}`} />
-        </button>
-
-        {/* Notification Bell */}
+        {/* Notification bell */}
         <div className="relative">
-          <button 
+          <button
             onClick={() => setIsNotifOpen((prev) => !prev)}
-            className="w-7 h-7 flex items-center justify-center text-slate-400 hover:text-slate-200 bg-white/5 hover:bg-white/10 rounded-full transition-colors relative"
+            className="w-8 h-8 flex items-center justify-center text-slate-300 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] rounded-full transition-surface cursor-default relative"
             title="Notifications"
           >
-            <Bell className="w-3.5 h-3.5" />
+            <Bell className="w-3.5 h-3.5" strokeWidth={1.75} />
             {unreadNotifsCount > 0 && (
-              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-primary-accent ring-2 ring-[#0A0507]" />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-accent ring-2 ring-bg-app shadow-[0_0_8px_rgba(255,255,255,0.45)]" />
             )}
           </button>
-          
-          <NotificationPopover 
-            isOpen={isNotifOpen} 
-            onClose={() => setIsNotifOpen(false)} 
+
+          <NotificationPopover
+            isOpen={isNotifOpen}
+            onClose={() => setIsNotifOpen(false)}
           />
         </div>
 
-        {/* Windows OS Frame Controls */}
-        <div className="flex items-center pl-1 border-l border-white/10">
+        {/* Profile chip or Sign in button */}
+        {currentUser.id ? (
+          <button
+            onClick={openAuthModal}
+            className="flex items-center gap-2 pl-1 pr-3 py-1 bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] hover:border-white/[0.18] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] rounded-full text-xs transition-surface cursor-default"
+            title="Account"
+          >
+            <div className="relative">
+              <img
+                src={currentUser.avatarUrl}
+                alt={currentUser.callsign}
+                className="w-5 h-5 rounded-full border border-white/20 object-cover"
+              />
+              <span className="absolute bottom-0 right-0 w-1.5 h-1.5 rounded-full bg-success ring-1 ring-bg-app" />
+            </div>
+            <span className="text-slate-200 font-medium hidden sm:inline">{currentUser.callsign}</span>
+          </button>
+        ) : (
+          <button
+            onClick={openAuthModal}
+            className="px-3.5 py-1 bg-accent hover:bg-accent-hover text-on-accent rounded-full text-xs font-semibold shadow-sm transition-surface cursor-default"
+            title="Sign in to OneEngine Store"
+          >
+            Sign in
+          </button>
+        )}
+
+        {/* Window controls */}
+        <div className="flex items-center pl-2 ml-1 border-l border-white/[0.08] gap-1">
           <button
             onClick={minimizeWindow}
-            className="w-8 h-7 flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 rounded-md transition-colors"
+            className="w-7 h-7 flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.08] rounded-full transition-surface cursor-default"
             title="Minimize"
           >
-            <Minus className="w-3 h-3" />
+            <Minus className="w-3 h-3" strokeWidth={1.75} />
           </button>
           <button
             onClick={toggleMaximizeWindow}
-            className="w-8 h-7 flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 rounded-md transition-colors"
-            title="Maximize / Restore"
+            className="w-7 h-7 flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.08] rounded-full transition-surface cursor-default"
+            title="Maximize"
           >
-            <Square className="w-2.5 h-2.5" />
+            <Square className="w-2.5 h-2.5" strokeWidth={1.75} />
           </button>
           <button
             onClick={closeWindow}
-            className="w-8 h-7 flex items-center justify-center text-slate-400 hover:text-white hover:bg-[#E53935] rounded-md transition-colors"
+            className="w-7 h-7 flex items-center justify-center text-slate-400 hover:text-white hover:bg-danger rounded-full transition-surface cursor-default"
             title="Close"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-3.5 h-3.5" strokeWidth={1.75} />
           </button>
         </div>
       </div>

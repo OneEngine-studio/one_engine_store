@@ -1,21 +1,96 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StoreProvider, useStore } from './store/useStore';
 import { WindowFrame } from './components/WindowFrame';
 import { Sidebar } from './components/Sidebar';
 import { AuthModal } from './components/AuthModal';
 import { CommandPalette } from './components/CommandPalette';
 import { ToastContainer } from './components/ToastContainer';
-import { ErrorBoundary } from './components/ErrorBoundary';
-import { ArticleReaderModal } from './components/ArticleReaderModal';
 import { StoreScreen } from './screens/StoreScreen';
 import { GameDetailScreen } from './screens/GameDetailScreen';
 import { LibraryScreen } from './screens/LibraryScreen';
 import { DownloadsScreen } from './screens/DownloadsScreen';
-import { CommunityScreen } from './screens/CommunityScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { ActivityScreen } from './screens/ActivityScreen';
+import { CommunityScreen } from './screens/CommunityScreen';
+import { BottomDock } from './components/BottomDock';
+import { WalletScreen } from './screens/WalletScreen';
+import { PublishScreen } from './screens/PublishScreen';
+import { GAME_AMBIENT_COLORS, DEFAULT_AMBIENT } from './lib/ambientColor';
 
 const MainViewport: React.FC = () => {
-  const { activeTab } = useStore();
+  const {
+    activeTab,
+    selectedGameId,
+    setCommandPaletteOpen,
+    goBack,
+    canGoBack,
+    isAuthModalOpen,
+    closeAuthModal,
+    isCommandPaletteOpen,
+  } = useStore();
+
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  // Only the first screen of the session gets the staggered entrance; once the player navigates, screens just fade.
+  const screenKey = activeTab + (activeTab === 'game-detail' ? `-${selectedGameId}` : '');
+  const firstScreenKeyRef = useRef(screenKey);
+  const navigatedRef = useRef(false);
+  if (screenKey !== firstScreenKeyRef.current) navigatedRef.current = true;
+  const firstScreen = !navigatedRef.current;
+  const scrollMapRef = useRef<Record<string, number>>({});
+
+  // Dynamic ambient tint extraction based on active screen & selected game art
+  const ambient =
+    activeTab === 'game-detail' && selectedGameId && GAME_AMBIENT_COLORS[selectedGameId]
+      ? GAME_AMBIENT_COLORS[selectedGameId]
+      : DEFAULT_AMBIENT[activeTab as keyof typeof DEFAULT_AMBIENT] || DEFAULT_AMBIENT.store;
+
+  // Restore & save scroll per route
+  const handleScroll = () => {
+    if (scrollContainerRef.current) {
+      scrollMapRef.current[activeTab] = scrollContainerRef.current.scrollTop;
+    }
+  };
+
+  useEffect(() => {
+    if (scrollContainerRef.current) {
+      const saved = scrollMapRef.current[activeTab] || 0;
+      scrollContainerRef.current.scrollTop = saved;
+    }
+  }, [activeTab, selectedGameId]);
+
+  // Global keyboard shortcuts (Ctrl+K, Esc)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing = !!target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen(true);
+      } else if (e.key === '/' && !typing && !isAuthModalOpen && !isCommandPaletteOpen) {
+        // "/" opens search, as in most stores and launchers, unless the player is typing somewhere.
+        e.preventDefault();
+        setCommandPaletteOpen(true);
+      } else if (e.key === 'Escape') {
+        // The command palette closes itself on Esc; that must not also navigate back.
+        if (isCommandPaletteOpen) return;
+        if (isAuthModalOpen) {
+          closeAuthModal();
+        } else if (canGoBack) {
+          goBack();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    setCommandPaletteOpen,
+    isAuthModalOpen,
+    isCommandPaletteOpen,
+    closeAuthModal,
+    canGoBack,
+    goBack,
+  ]);
 
   const renderActiveScreen = () => {
     switch (activeTab) {
@@ -27,8 +102,14 @@ const MainViewport: React.FC = () => {
         return <LibraryScreen />;
       case 'downloads':
         return <DownloadsScreen />;
+      case 'publish':
+        return <PublishScreen />;
+      case 'wallet':
+        return <WalletScreen />;
       case 'community':
         return <CommunityScreen />;
+      case 'activity':
+        return <ActivityScreen />;
       case 'settings':
         return <SettingsScreen />;
       default:
@@ -37,27 +118,48 @@ const MainViewport: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-screen w-screen bg-[#0A0507] text-slate-100 overflow-hidden font-sans select-none relative">
-      {/* Draggable Desktop Titlebar & OS Window Controls */}
+    <div className="flex flex-col h-screen w-screen bg-bg-app text-slate-100 overflow-hidden font-sans select-none relative">
+      {/* Title bar */}
       <WindowFrame />
 
-      {/* Main Client Shell with Floating Margins */}
-      <div className="flex-1 flex overflow-hidden p-2 pt-0 pb-2 gap-2 min-h-0 relative z-10">
-        {/* Left Minimalist Rounded Navigation Rail */}
+      {/* Main shell: slim rail on left, floating 24px rounded panel on right */}
+      <div className="flex-1 flex overflow-hidden pl-1 pr-3 pb-3 pt-0 gap-2 min-h-0 relative z-10">
+        {/* Navigation rail */}
         <Sidebar />
 
-        {/* Dynamic Center Screen Viewport: Floating Rounded Glass Container */}
-        <main className="flex-1 flex flex-col overflow-hidden relative rounded-2xl bg-[#0D111A]/80 backdrop-blur-xl border border-white/5 border-t-white/10 shadow-2xl">
-          <div key={activeTab} className="flex-1 flex flex-col overflow-hidden animate-stagger-entry">
-            {renderActiveScreen()}
+        {/* Floating single content panel (24px radius, inset from window) */}
+        <main
+          className="app-panel-in flex-1 flex flex-col overflow-hidden relative rounded-panel bg-bg-panel border border-white/[0.06] shadow-panel transition-colors duration-500"
+          style={
+            {
+              '--ambient-spot': ambient.spot,
+              '--ambient-tint': ambient.tint,
+            } as React.CSSProperties
+          }
+        >
+          {/* Functional ambient tint derived from current artwork */}
+          <div className="absolute inset-0 blueprint-grid z-0" />
+          <div className="absolute inset-x-0 top-0 h-96 panel-ambient-glow transition-opacity duration-700 pointer-events-none z-0" />
+
+          {/* Scrollable content container inside the panel */}
+          <div
+            ref={scrollContainerRef}
+            onScroll={handleScroll}
+            className="flex-1 flex flex-col overflow-y-auto overflow-x-hidden relative z-10 custom-scroll min-h-0"
+          >
+            <div key={screenKey} className={`flex-1 flex flex-col min-h-full animate-screen-in${firstScreen ? ' stagger-blocks' : ''}`}>
+              {renderActiveScreen()}
+            </div>
           </div>
         </main>
       </div>
 
-      {/* Modals & Overlays */}
+      {/* Persistent floating bottom dock (active when game runs or download exists) */}
+      <BottomDock />
+
+      {/* Modals & overlays */}
       <AuthModal />
       <CommandPalette />
-      <ArticleReaderModal />
       <ToastContainer />
     </div>
   );
@@ -65,11 +167,9 @@ const MainViewport: React.FC = () => {
 
 export function App() {
   return (
-    <ErrorBoundary>
-      <StoreProvider>
-        <MainViewport />
-      </StoreProvider>
-    </ErrorBoundary>
+    <StoreProvider>
+      <MainViewport />
+    </StoreProvider>
   );
 }
 

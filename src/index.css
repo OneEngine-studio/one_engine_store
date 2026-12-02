@@ -3,64 +3,141 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --ambient-tint: rgba(255, 106, 19, 0.06);
+    --ambient-spot: rgba(255, 106, 19, 0.16);
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
   * {
     box-sizing: border-box;
   }
+
   body {
-    background-color: #0A0507;
-    color: #E2E8F0;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #0A0C10;
+    color: #FAFAFA;
+    font-family: 'Barlow', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
     user-select: none;
     overflow: hidden;
   }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-/* Spotify Desktop Ultra-Smooth Glass Scrollbar */
-::-webkit-scrollbar {
+/* ── Overlay scrollbars (appear on hover, no layout shift) ── */
+.custom-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 0.2s ease;
+}
+
+.custom-scroll:hover {
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.custom-scroll::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
-::-webkit-scrollbar-track {
+
+.custom-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: transparent;
   border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.24);
+  transition: background-color 0.2s ease;
 }
 
-/* Desktop utility borders */
-.tactical-border {
-  border: 1px solid #262F3D;
-}
-.tactical-border-accent {
-  border: 1px solid rgba(255, 122, 0, 0.4);
+.custom-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
 }
 
-.hud-grid {
-  background-image: 
-    linear-gradient(to right, rgba(42, 49, 61, 0.15) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(42, 49, 61, 0.15) 1px, transparent 1px);
-  background-size: 24px 24px;
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
 }
 
-/* Magic UI / React Bits animations */
-@keyframes border-beam {
-  from {
-    transform: rotate(0deg);
+/* ── Surfaces: maroon panels, depth from tone and a soft drop shadow ── */
+/* Dialogs: the same lit maroon surface as the sign-in window. */
+.win11-acrylic {
+  background-color: #0F1216;
+  background-image: radial-gradient(90% 60% at 85% 0%, rgba(255, 138, 61, 0.16), transparent 60%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+
+.win11-popover {
+  background-color: #1B2028;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  border-radius: 18px;
+}
+
+.win11-card {
+  background-color: #1B2028;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 22px;
+}
+
+.win11-tile {
+  background-color: #1B2028;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 22px;
+  transition: background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .win11-tile:hover {
+    background-color: #252C36;
+    border-color: rgba(255, 255, 255, 0.14);
   }
-  to {
-    transform: rotate(360deg);
-  }
 }
 
-.animate-border-beam {
-  animation: border-beam var(--border-beam-duration, 5s) linear infinite;
+.win11-tile-active {
+  background-color: rgba(255, 106, 19, 0.18) !important;
+  border-color: rgba(255, 106, 19, 0.8) !important;
+  border-radius: 22px !important;
 }
 
-@keyframes staggerFadeSlideUp {
+.win11-dock {
+  background-color: #181D24;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6);
+}
+
+/* ── Focus-visible 2px ring ─────────────────────────────── */
+:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.9) !important;
+  outline-offset: 2px !important;
+}
+/* A field that is the whole point of its panel (the command palette search) shows focus through the panel itself. */
+.no-focus-ring:focus-visible {
+  outline: none !important;
+}
+
+/* ── Floating main panel ambient tint ──────────────────── */
+/* Registered so the light can fade between colours when the focused game card changes. */
+@property --glow-spot { syntax: '<color>'; inherits: false; initial-value: rgba(255, 106, 19, 0.16); }
+@property --glow-tint { syntax: '<color>'; inherits: false; initial-value: rgba(255, 106, 19, 0.06); }
+.panel-ambient-glow {
+  --glow-spot: var(--focus-spot, var(--ambient-spot, rgba(255, 106, 19, 0.16)));
+  --glow-tint: var(--focus-tint, var(--ambient-tint, rgba(255, 106, 19, 0.06)));
+  background-image: radial-gradient(
+    ellipse 85% 55% at 50% -10%,
+    var(--glow-spot) 0%,
+    var(--glow-tint) 45%,
+    transparent 75%
+  );
+  transition: --glow-spot 800ms ease, --glow-tint 800ms ease;
+  pointer-events: none;
+}
+
+/* ── Subtle single load moment ─────────────────────────── */
+@keyframes softFadeIn {
   from {
     opacity: 0;
     transform: translateY(6px);
@@ -71,29 +148,184 @@
   }
 }
 
-.animate-stagger-entry {
-  animation: staggerFadeSlideUp 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.animate-soft-enter {
+  animation: softFadeIn 260ms var(--ease-out) both;
 }
 
-/* Linear / Raycast Caliber Focus-Visible Rings */
-:focus-visible {
-  outline: 2px solid rgba(255, 122, 0, 0.7);
-  outline-offset: 2px;
+/* ── Screen change: content eases in, never snaps ──────── */
+@keyframes screenIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-/* Strict prefers-reduced-motion compliance */
+.animate-screen-in {
+  animation: screenFade 140ms ease-out both;
+}
+/* On the first screen of a session, each top-level block rises in just after the one above it.
+   Later tab switches only fade: they happen constantly and must feel instant. */
+@keyframes screenFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes blockRise {
+  from { opacity: 0; transform: translateY(16px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+.stagger-blocks > * > * { animation: blockRise 560ms var(--ease-out) backwards; }
+.stagger-blocks > * > *:nth-child(1) { animation-delay: 0ms; }
+.stagger-blocks > * > *:nth-child(2) { animation-delay: 60ms; }
+.stagger-blocks > * > *:nth-child(3) { animation-delay: 120ms; }
+.stagger-blocks > * > *:nth-child(4) { animation-delay: 180ms; }
+.stagger-blocks > * > *:nth-child(5) { animation-delay: 240ms; }
+.stagger-blocks > * > *:nth-child(6) { animation-delay: 300ms; }
+.stagger-blocks > * > *:nth-child(n+7) { animation-delay: 360ms; }
+
+/* App start: the panel settles in, the rail slides in and its icons follow one by one. */
+@keyframes panelIn { from { opacity: 0; transform: translateY(14px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes railIn { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
+@keyframes railItemIn { from { opacity: 0; transform: translateX(-10px) scale(0.9); } to { opacity: 1; transform: none; } }
+.app-panel-in { animation: panelIn 640ms var(--ease-out) 80ms backwards; }
+.rail-in { animation: railIn 520ms var(--ease-out) backwards; }
+.rail-in nav > *:not(:first-child) { animation: railItemIn 460ms var(--ease-out) backwards; }
+.rail-in nav > *:nth-child(2) { animation-delay: 160ms; }
+.rail-in nav > *:nth-child(3) { animation-delay: 210ms; }
+.rail-in nav > *:nth-child(4) { animation-delay: 260ms; }
+.rail-in nav > *:nth-child(5) { animation-delay: 310ms; }
+.rail-in nav > *:nth-child(n+6) { animation-delay: 360ms; }
+
+/* ── Modal transition ──────────────────────────────────── */
+@keyframes modalScaleIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-modal-in {
+  opacity: 1;
+  animation: modalScaleIn 200ms var(--ease-out) forwards;
+}
+
+/* ── Sign-in pop-up: card pops, crystals burst out of its edge, fields rise in ── */
+@keyframes authPop {
+  0% { opacity: 0; transform: translateY(18px) scale(0.93); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes authShardPop {
+  0% { opacity: 0; transform: translate(70px, 10px) scale(0.55) rotate(-8deg); }
+  100% { opacity: 1; transform: translate(0, 0) scale(1) rotate(0); }
+}
+@keyframes authFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-9px); }
+}
+@keyframes authGlow {
+  0%, 100% { opacity: 0.75; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+@keyframes authTwinkle {
+  0%, 100% { opacity: 0.15; transform: scale(0.7); }
+  50% { opacity: 1; transform: scale(1); }
+}
+@keyframes authRise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes authBackdrop {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.auth-backdrop { animation: authBackdrop 220ms ease-out both; }
+.auth-pop { animation: authPop 440ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+.auth-shard-pop { animation: authShardPop 620ms cubic-bezier(0.22, 1.2, 0.36, 1) 140ms both; }
+.auth-float { animation: authFloat 6s ease-in-out infinite; }
+.auth-float-slow { animation: authFloat 8.5s ease-in-out -2s infinite; }
+.auth-glow { animation: authGlow 4.5s ease-in-out infinite; transform-origin: center; }
+.auth-twinkle { animation: authTwinkle 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.auth-parallax { transform: translate(calc(var(--px, 0) * 14px), calc(var(--py, 0) * 10px)); transition: transform 260ms var(--ease-out); }
+.auth-form > * { animation: authRise 420ms var(--ease-out) both; }
+.auth-form > *:nth-child(1) { animation-delay: 80ms; }
+.auth-form > *:nth-child(2) { animation-delay: 120ms; }
+.auth-form > *:nth-child(3) { animation-delay: 160ms; }
+.auth-form > *:nth-child(4) { animation-delay: 200ms; }
+.auth-form > *:nth-child(5) { animation-delay: 240ms; }
+.auth-form > *:nth-child(n+6) { animation-delay: 280ms; }
+
+/* ── Loading placeholders: a soft light sweeping across maroon ── */
+@keyframes skeletonSweep {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+.skeleton {
+  background-color: #1E242C;
+  background-image: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.05) 50%, transparent 70%);
+  background-size: 200% 100%;
+  animation: skeletonSweep 1.4s linear infinite;
+}
+
+/* ── Reduced motion compliance ─────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
-  .animate-border-beam {
-    animation: none !important;
-  }
-  .animate-stagger-entry {
-    animation: none !important;
-    opacity: 1 !important;
-    transform: none !important;
-  }
-  * {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
   }
 }
+
+/* ── Type and detail helpers ───────────────────────────── */
+/* Chunky display face for headings and big numbers. One weight only, so never let the browser fake bold. */
+/* Headings, game titles and big numbers: condensed, bold, upper case, the voice of a battle-royale menu. */
+.font-display {
+  font-family: 'Barlow Condensed', 'Barlow', 'Segoe UI', sans-serif;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  font-feature-settings: 'tnum' 1;
+}
+/* Primary actions read like a game menu: condensed capitals. */
+.btn-caps {
+  font-family: 'Barlow Condensed', 'Barlow', sans-serif;
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+/* Small labels above values ("PRICE", "TOTAL PLAY TIME"): spaced capitals. */
+.label-caps {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.blueprint-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 22px 22px;
+  pointer-events: none;
+}
+
+.engine-label {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+
+@keyframes ledPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+.led-pulse { animation: ledPulse 1.4s ease-in-out infinite; }
+
+/* scroll containers that never need a visible scrollbar */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

@@ -1,83 +1,121 @@
 import React, { useState } from 'react';
 import { useStore } from '../store/useStore';
-import { 
-  Play, 
-  Download, 
-  Square, 
-  Heart, 
-  Share2, 
-  Terminal, 
-  Cpu, 
-  FileText, 
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
-  RefreshCw,
+import {
+  Play,
+  Download,
+  Square,
+  Heart,
+  Share2,
   HardDrive,
   ShoppingCart,
-  Star,
-  Package,
-  Check
+  Check,
+  ArrowLeft,
+  RefreshCw,
+  Trash2,
 } from 'lucide-react';
-import { BentoGrid, BentoCard } from '../components/ui/BentoGrid';
-import { AnimatedTabs } from '../components/ui/AnimatedTabs';
 import { NumberTicker } from '../components/ui/NumberTicker';
-import { Kbd } from '../components/ui/Kbd';
+import { ComingSoon } from '../components/ui/ComingSoon';
+import { Icon3D, type Icon3DKind } from '../components/ui/Icon3D';
+
+/** Which 3D icon stands in for a game that has no artwork yet. */
+const artFor = (words: string[]): Icon3DKind => {
+  const t = words.join(' ').toLowerCase();
+  if (/strategy|tactic|management/.test(t)) return 'target';
+  if (/puzzle|cozy|casual/.test(t)) return 'puzzle';
+  if (/simulation|builder|sandbox/.test(t)) return 'gear';
+  if (/co-op|multiplayer|online/.test(t)) return 'user';
+  if (/action|shooter|fps|survival/.test(t)) return 'rocket';
+  return 'controller';
+};
 
 export const GameDetailScreen: React.FC = () => {
-  const { 
-    selectedGameId, 
-    games, 
-    goBack, 
-    launchGame, 
-    stopGame, 
-    runningGameId, 
+  const {
+    selectedGameId,
+    games,
+    goBack,
+    launchGame,
+    stopGame,
+    runningGameId,
     launchingGameId,
-    startDownload, 
+    startDownload,
     toggleFavorite,
+    uninstallGame,
     purchaseGame,
+    gamesEnabled,
     currentUser,
-    settings,
+    downloads,
+    addToast,
     navigate,
-    addToast
   } = useStore();
 
   const game = games.find((g) => g.id === selectedGameId) || games[0];
-  const [selectedMediaIndex, setSelectedMediaIndex] = useState(0);
-  const [activeTab, setActiveTab] = useState<'overview' | 'specs' | 'dlc' | 'patchNotes'>('overview');
+  const [bannerFailed, setBannerFailed] = useState(false);
+  const [confirmUninstall, setConfirmUninstall] = useState(false);
+
+  if (!game) {
+    return (
+      <div className="p-8 max-w-7xl mx-auto w-full">
+        <button
+          onClick={goBack}
+          className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] text-xs text-slate-300 hover:text-white transition-surface cursor-default"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back</span>
+        </button>
+        <div className="mt-8">
+          <ComingSoon title="This game isn't available" icon="controller" badge={null}>
+            It may have been removed from the store, or the service could not be reached. Go back and try again in a moment.
+          </ComingSoon>
+        </div>
+      </div>
+    );
+  }
 
   const isOwned = currentUser.ownedGameIds.includes(game.id);
   const isInstalled = game.installed;
   const isRunning = runningGameId === game.id;
   const isLaunching = launchingGameId === game.id;
-  const isDownloading = game.status === 'DOWNLOADING';
 
-  const mediaList = [game.heroBanner, ...game.screenshots];
+  const currentDownload = downloads.find((d) => d.gameId === game.id);
+  const isDownloading =
+    currentDownload &&
+    (currentDownload.status === 'DOWNLOADING' || currentDownload.status === 'VERIFYING' || currentDownload.status === 'EXTRACTING');
 
-  const handleNextMedia = () => {
-    setSelectedMediaIndex((prev) => (prev + 1) % mediaList.length);
-  };
+  const effectivePrice =
+    typeof game.price === 'number'
+      ? game.discountPercent
+        ? +(game.price * (1 - game.discountPercent / 100)).toFixed(2)
+        : game.price
+      : game.price;
 
-  const handlePrevMedia = () => {
-    setSelectedMediaIndex((prev) => (prev - 1 + mediaList.length) % mediaList.length);
-  };
-
-  const effectivePrice = typeof game.price === 'number'
-    ? (game.discountPercent ? +(game.price * (1 - game.discountPercent / 100)).toFixed(2) : game.price)
-    : game.price;
-
-  const renderActionHub = () => {
+  // Single primary CTA driven by state
+  const renderPrimaryAction = () => {
+    if (!gamesEnabled) {
+      return (
+        <div className="space-y-2">
+          <button
+            disabled
+            className="w-full h-12 flex items-center justify-center gap-2 bg-white/[0.06] border border-white/[0.09] text-slate-300 font-semibold text-sm rounded-xl cursor-default"
+          >
+            <span>Coming soon</span>
+          </button>
+          <p className="text-xs text-slate-400 text-center leading-snug">
+            Downloads and play arrive in a later update.
+          </p>
+        </div>
+      );
+    }
     if (isRunning) {
       return (
-        <div className="flex items-center space-x-2 w-full">
-          <div className="flex-1 flex items-center justify-center space-x-2 px-4 py-2.5 bg-tactical-green/10 border border-tactical-green/30 text-tactical-green font-medium text-xs rounded-md">
-            <span className="w-2 h-2 rounded-full bg-tactical-green animate-pulse" />
-            <span>Currently Running</span>
+        <div className="flex items-center gap-2 w-full">
+          <div className="flex-1 flex items-center justify-center gap-2 h-12 bg-success/15 border border-success/35 text-success font-semibold text-sm rounded-full">
+            <span className="w-2 h-2 rounded-full bg-success animate-pulse" />
+            <span>Playing</span>
           </div>
           <button
             onClick={() => stopGame(game.id)}
-            className="p-2.5 bg-tactical-danger/20 hover:bg-tactical-danger/30 border border-tactical-danger/40 text-tactical-danger rounded-md transition-colors active:scale-[0.98]"
-            title="Stop Process"
+            className="w-12 h-12 flex items-center justify-center bg-danger/20 hover:bg-danger/30 border border-danger/40 text-danger rounded-full transition-surface cursor-default"
+            title="Stop process"
           >
             <Square className="w-4 h-4 fill-current" />
           </button>
@@ -89,10 +127,10 @@ export const GameDetailScreen: React.FC = () => {
       return (
         <button
           disabled
-          className="w-full flex items-center justify-center space-x-2 px-5 py-2.5 bg-amber-500/15 border border-amber-500/40 text-amber-300 font-medium text-xs rounded-md animate-pulse"
+          className="w-full h-12 flex items-center justify-center gap-2 bg-warning/20 border border-warning/35 text-warning font-semibold text-sm rounded-full animate-pulse cursor-default"
         >
-          <RefreshCw className="w-4 h-4 animate-spin text-amber-400" />
-          <span>Starting Application...</span>
+          <RefreshCw className="w-4 h-4 animate-spin" />
+          <span>Starting…</span>
         </button>
       );
     }
@@ -101,373 +139,222 @@ export const GameDetailScreen: React.FC = () => {
       return (
         <button
           onClick={() => navigate('downloads')}
-          className="w-full flex items-center justify-center space-x-2 px-5 py-2.5 bg-tech-elevated hover:bg-[#232B38] border border-border-stroke text-slate-100 font-medium text-xs rounded-md transition-all active:scale-[0.98]"
+          className="w-full h-12 flex items-center justify-center gap-2 bg-accent/20 hover:bg-accent/30 border border-accent/40 text-accent font-semibold text-sm rounded-full transition-surface cursor-default"
         >
-          <RefreshCw className="w-4 h-4 animate-spin text-primary-accent" />
-          <span>Downloading • View Queue</span>
+          <RefreshCw className="w-4 h-4 animate-spin" />
+          <span>
+            {currentDownload.status === 'VERIFYING'
+              ? 'Verifying…'
+              : currentDownload.status === 'EXTRACTING'
+                ? 'Unpacking…'
+                : `Installing ${Math.round(currentDownload.progress)}%`}
+          </span>
         </button>
       );
     }
 
     if (isOwned) {
-      if (isInstalled) {
+      if (isInstalled && !game.updateAvailable) {
         return (
           <button
             onClick={() => launchGame(game.id)}
-            className="w-full flex items-center justify-center space-x-2 px-6 py-2.5 bg-primary-accent hover:bg-[#E66E00] text-void-black font-semibold text-xs rounded-md transition-all active:scale-[0.98] shadow-subtle-card"
+            className="btn-caps w-full h-12 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#FF8A3D] to-accent hover:from-[#FF9A55] hover:to-[#F2600E] text-on-accent shadow-glow transition-[filter,transform] active:scale-[0.98] cursor-default"
           >
             <Play className="w-4 h-4 fill-current" />
-            <span>Play Now</span>
+            <span>Play</span>
           </button>
         );
       }
       return (
         <button
           onClick={() => startDownload(game.id)}
-          className="w-full flex items-center justify-center space-x-2 px-6 py-2.5 bg-primary-accent hover:bg-[#E66E00] text-void-black font-semibold text-xs rounded-md transition-all active:scale-[0.98]"
+          className="btn-caps w-full h-12 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#FF8A3D] to-accent hover:from-[#FF9A55] hover:to-[#F2600E] text-on-accent shadow-glow transition-[filter,transform] active:scale-[0.98] cursor-default"
         >
-          <Download className="w-4 h-4" />
-          <span>Install ({game.installSizeGb} GB)</span>
+          <Download className="w-4 h-4" strokeWidth={2} />
+          <span>{isInstalled ? 'Update' : currentDownload?.status === 'PAUSED' ? 'Resume install' : 'Install'}</span>
         </button>
       );
     }
 
-    // Unowned -> Purchase
     return (
       <button
         onClick={() => purchaseGame(game.id)}
-        className="w-full flex items-center justify-center space-x-2 px-6 py-2.5 bg-primary-accent hover:bg-[#E66E00] text-void-black font-semibold text-xs rounded-md transition-all active:scale-[0.98]"
+        className="btn-caps w-full h-12 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#FF8A3D] to-accent hover:from-[#FF9A55] hover:to-[#F2600E] text-on-accent shadow-glow transition-[filter,transform] active:scale-[0.98] cursor-default"
       >
-        <ShoppingCart className="w-4 h-4" />
-        <span>Buy for {typeof effectivePrice === 'number' ? `$${effectivePrice.toFixed(2)}` : effectivePrice}</span>
+        <ShoppingCart className="w-4 h-4" strokeWidth={2} />
+        <span>{typeof effectivePrice === 'number' ? `Buy for $${effectivePrice.toFixed(2)}` : 'Add to library'}</span>
       </button>
     );
   };
 
+  const art = artFor(game.tags.concat(game.genre ?? ''));
+  const hasBanner = !!(game.heroBanner || game.coverImage) && !bannerFailed;
+  const bannerSrc = game.heroBanner || game.coverImage;
+  const facts: Array<[string, React.ReactNode]> = [
+    ...(game.developer ? [['Developer', game.developer] as [string, React.ReactNode]] : []),
+    ...(game.installed ? [['Installed version', game.installedVersion || '—'] as [string, React.ReactNode]] : []),
+    ...(game.installed
+      ? [['Size on disk', <NumberTicker key="size" value={game.installSizeGb} decimalPlaces={1} suffix=" GB" />] as [string, React.ReactNode]]
+      : []),
+    ...(game.playHours > 0 ? [['Time played', `${game.playHours} h`] as [string, React.ReactNode]] : []),
+  ];
+
   return (
-    <div className="flex-1 overflow-y-auto bg-transparent p-6 space-y-6 select-none">
-      {/* Top Back Navigation Bar */}
-      <div className="flex items-center justify-between">
-        <button
-          onClick={goBack}
-          className="flex items-center space-x-2 text-xs text-slate-400 hover:text-white transition-colors active:scale-[0.98]"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back</span>
-          <Kbd>ESC</Kbd>
-        </button>
-
-        <div className="flex items-center space-x-2">
-          <button
-            onClick={() => toggleFavorite(game.id)}
-            className={`p-2 rounded-md border transition-colors active:scale-[0.98] ${
-              game.isFavorite
-                ? 'bg-primary-accent/10 border-primary-accent/40 text-primary-accent'
-                : 'bg-tech-surface border-border-stroke text-slate-400 hover:text-white'
-            }`}
-            title="Toggle Favorite"
-          >
-            <Heart className={`w-4 h-4 ${game.isFavorite ? 'fill-current' : ''}`} />
-          </button>
-          <button
-            onClick={() => {
-              navigator.clipboard.writeText(`oneengine://game/${game.id}`).catch(() => {});
-              addToast(`Link for ${game.title} copied to clipboard.`, 'success');
-            }}
-            className="p-2 bg-tech-surface border border-border-stroke hover:border-slate-500 rounded-md text-slate-400 hover:text-white transition-colors active:scale-[0.98]"
-            title="Share"
-          >
-            <Share2 className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* Main Asymmetrical High-Density Bento Grid */}
-      <BentoGrid className="gap-6">
-        {/* Left 2 Columns: Live Media Preview Card */}
-        <BentoCard colSpan={2} className="p-4 space-y-3 flex flex-col justify-between">
-          <div className="relative aspect-video rounded-md overflow-hidden border border-border-stroke bg-tech-surface shadow-subtle-card">
-            <img
-              src={mediaList[selectedMediaIndex]}
-              alt={`Media ${selectedMediaIndex + 1}`}
-              className="w-full h-full object-cover transition-opacity duration-300"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-tech-surface/60 via-transparent to-transparent pointer-events-none" />
-            <div className="absolute inset-0 ring-1 ring-inset ring-white/5 pointer-events-none rounded-md" />
-
-            {/* Media Carousel Controls */}
-            <button
-              onClick={handlePrevMedia}
-              className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-md bg-void-black/75 hover:bg-void-black text-white border border-white/10 flex items-center justify-center transition-colors active:scale-[0.98]"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              onClick={handleNextMedia}
-              className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-md bg-void-black/75 hover:bg-void-black text-white border border-white/10 flex items-center justify-center transition-colors active:scale-[0.98]"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-
-            <div className="absolute bottom-3 right-3 px-2 py-0.5 rounded-md bg-void-black/80 text-xs text-slate-300 border border-white/10 tabular-nums">
-              {selectedMediaIndex + 1} / {mediaList.length}
-            </div>
+    <div className="w-full pb-10">
+      {/* Hero: the game's art across the full width, title and tags over it */}
+      <section className="relative h-[380px] overflow-hidden">
+        {hasBanner ? (
+          <img src={bannerSrc} alt="" onError={() => setBannerFailed(true)} className="absolute inset-0 w-full h-full object-cover object-[70%_center]" />
+        ) : (
+          <div className="absolute inset-0 bg-[radial-gradient(70%_90%_at_75%_30%,rgba(255,138,61,0.35),#232A33_55%,#13171D)]">
+            <Icon3D kind={art} className="absolute right-[36%] top-[42%] -translate-y-1/2 w-48 h-auto opacity-95" />
           </div>
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#13171D] via-[#13171D]/55 to-transparent" />
+        {/* Key art often carries its own logo or text on the left; keep that side dark so the title reads cleanly. */}
+        <div className="absolute inset-0 bg-gradient-to-r from-[#13171D] via-[#13171D]/75 to-transparent" />
+        <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/45 to-transparent" />
 
-          {/* Thumbnail Track */}
-          <div className="grid grid-cols-4 md:grid-cols-5 gap-2">
-            {mediaList.map((imgUrl, index) => (
+        <div className="relative max-w-7xl mx-auto h-full px-8 pt-6 flex flex-col">
+          <div className="flex items-center justify-between">
+            <button
+              onClick={goBack}
+              className="flex items-center gap-2 h-9 px-3.5 rounded-full bg-black/35 backdrop-blur hover:bg-black/50 text-xs text-white transition-surface cursor-default"
+              title="Back (Esc)"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back</span>
+            </button>
+            <div className="flex items-center gap-2">
               <button
-                key={index}
-                onClick={() => setSelectedMediaIndex(index)}
-                className={`relative aspect-video rounded-md overflow-hidden border transition-all active:scale-[0.98] ${
-                  selectedMediaIndex === index
-                    ? 'border-primary-accent ring-1 ring-primary-accent/40'
-                    : 'border-border-stroke opacity-60 hover:opacity-100'
+                onClick={() => toggleFavorite(game.id)}
+                aria-pressed={!!game.isFavorite}
+                className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur transition-surface cursor-default ${
+                  game.isFavorite ? 'bg-accent text-on-accent shadow-glow' : 'bg-black/35 text-on-accent hover:bg-black/50'
                 }`}
+                title={game.isFavorite ? 'Remove from wishlist' : 'Add to wishlist'}
               >
-                <img src={imgUrl} alt={`Thumb ${index}`} className="w-full h-full object-cover" />
-                <div className="absolute inset-0 ring-1 ring-inset ring-white/5 pointer-events-none" />
+                <Heart className={`w-4 h-4 ${game.isFavorite ? 'fill-current' : ''}`} strokeWidth={1.75} />
               </button>
-            ))}
+              <button
+                onClick={() => {
+                  // The launcher registers no oneengine:// link handler yet, so share plain text that works anywhere.
+                  navigator.clipboard.writeText(`${game.title} on OneEngine Store`).catch(() => {});
+                  addToast(`Copied "${game.title} on OneEngine Store".`, 'success');
+                }}
+                className="w-10 h-10 rounded-full flex items-center justify-center bg-black/35 backdrop-blur text-white hover:bg-black/50 transition-surface cursor-default"
+                title="Copy game name to share"
+                aria-label="Copy game name to share"
+              >
+                <Share2 className="w-4 h-4" strokeWidth={1.75} />
+              </button>
+            </div>
           </div>
-        </BentoCard>
 
-        {/* Right 1 Column: Telemetry Stats, System Compatibility & Quick Purchase Module */}
-        <BentoCard colSpan={1} className="p-5 flex flex-col justify-between space-y-4">
-          <div className="space-y-3">
-            <div className="flex items-center space-x-2">
-              <span className="px-2 py-0.5 text-[11px] font-semibold bg-primary-accent text-void-black rounded-md">
-                Verified
+          <div className="mt-auto pb-10 max-w-2xl">
+            {game.discountPercent ? (
+              <span className="inline-flex h-7 px-3 items-center rounded-full bg-accent text-on-accent text-xs font-bold shadow-glow">
+                -{game.discountPercent}% this week
               </span>
-              <span className="text-xs text-slate-400">
-                {game.genre || game.tags[0] || 'Tactical'}
-              </span>
-            </div>
-
-            <h1 className="text-2xl font-semibold text-white leading-tight">
-              {game.title}
-            </h1>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              {game.tagline}
-            </p>
-
-            {/* Compact Telemetry Stats Card */}
-            <div className="p-2.5 bg-void-black/60 border border-border-stroke rounded-md flex items-center justify-between text-xs">
-              <span className="text-slate-400 flex items-center gap-1.5">
-                <Star className="w-3.5 h-3.5 text-secondary-tech fill-current" /> Rating:
-              </span>
-              <span className="text-slate-200 font-medium tabular-nums">
-                <NumberTicker value={game.ratingBreakdown.positivePercent} suffix="%" /> Positive (
-                <NumberTicker value={game.ratingBreakdown.totalReviews} /> reviews)
-              </span>
-            </div>
-
-            {/* System Compatibility Box */}
-            <div className="pt-2 border-t border-border-stroke space-y-2 text-xs">
-              <div className="flex justify-between text-slate-400">
-                <span>Developer</span>
-                <span className="text-slate-200">{game.developer}</span>
-              </div>
-              <div className="flex justify-between text-slate-400">
-                <span>Publisher</span>
-                <span className="text-slate-200">{game.publisher}</span>
-              </div>
-              <div className="flex justify-between text-slate-400">
-                <span>Release Date</span>
-                <span className="text-slate-200">{game.releaseDate}</span>
-              </div>
-              <div className="flex justify-between text-slate-400">
-                <span>Install Size</span>
-                <span className="text-slate-200 flex items-center gap-1 tabular-nums">
-                  <HardDrive className="w-3 h-3 text-slate-400" />
-                  <NumberTicker value={game.installSizeGb} decimalPlaces={1} suffix=" GB" />
-                </span>
-              </div>
-            </div>
-
-            <div className="pt-2 border-t border-border-stroke">
-              <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-                Tags
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {game.tags.map((t) => (
-                  <span
-                    key={t}
-                    className="px-2 py-0.5 text-[11px] bg-void-black border border-border-stroke rounded-md text-slate-300"
-                  >
-                    {t}
+            ) : null}
+            <h1 className="mt-3 font-display text-[64px] leading-[0.92] text-white drop-shadow-[0_4px_18px_rgba(0,0,0,0.45)] line-clamp-2">{game.title}</h1>
+            {/* the subtitle is skipped when it would only repeat the About text */}
+            {game.tagline && game.tagline.trim() !== (game.description || '').trim() && (
+              <p className="mt-2 text-sm text-slate-200 leading-relaxed line-clamp-2">{game.tagline}</p>
+            )}
+            {game.tags.length > 0 && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {game.tags.slice(0, 5).map((tag) => (
+                  <span key={tag} className="h-8 px-3 inline-flex items-center rounded-full bg-black/35 backdrop-blur border border-white/10 text-xs text-slate-100 capitalize">
+                    {tag}
                   </span>
                 ))}
               </div>
-            </div>
+            )}
           </div>
+        </div>
+      </section>
 
-          {/* Quick-Purchase / Action Module */}
-          <div className="pt-4 border-t border-border-stroke space-y-3">
-            <div className="flex items-baseline justify-between">
-              <span className="text-xs text-slate-400">
-                {isOwned ? 'Status' : 'Price'}
-              </span>
-              <span className="text-base font-semibold text-white tabular-nums">
-                {isOwned ? (
-                  <span className="text-tactical-green flex items-center gap-1">
-                    <Check className="w-4 h-4" /> In Library
-                  </span>
-                ) : typeof effectivePrice === 'number' ? (
-                  <NumberTicker value={effectivePrice} decimalPlaces={2} prefix="$" suffix=" USD" />
-                ) : (
-                  effectivePrice
-                )}
-              </span>
-            </div>
-            {renderActionHub()}
-          </div>
-        </BentoCard>
-      </BentoGrid>
+      <div className="max-w-7xl mx-auto px-8 -mt-6 relative flex flex-col lg:flex-row gap-8 items-start">
+        {/* About and details */}
+        <div className="flex-1 min-w-0 w-full space-y-8 pt-6">
+          <section className="space-y-3">
+            <h2 className="font-display text-3xl text-cream">About this game</h2>
+            <p className="text-sm text-slate-300 leading-relaxed max-w-3xl">
+              {game.description || 'No description has been published for this game yet.'}
+            </p>
+          </section>
 
-      {/* Tabs: Overview, Requirements, DLC, Patch Notes with AnimatedTabs */}
-      <div className="space-y-4">
-        <div className="border-b border-border-stroke pb-1">
-          <AnimatedTabs
-            tabs={[
-              { id: 'overview', label: 'Overview' },
-              { id: 'specs', label: 'System Requirements', icon: <Cpu className="w-3.5 h-3.5" /> },
-              { id: 'dlc', label: `Add-ons (${game.dlcs.length})`, icon: <Package className="w-3.5 h-3.5" /> },
-              { id: 'patchNotes', label: 'Patch Notes', icon: <FileText className="w-3.5 h-3.5" /> },
-            ]}
-            activeTab={activeTab}
-            onChange={(id) => setActiveTab(id as 'overview' | 'specs' | 'dlc' | 'patchNotes')}
-            orientation="horizontal"
-            activePillClassName="bg-tech-surface rounded-md border-b-2 border-primary-accent font-semibold"
-          />
+          {facts.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="font-display text-3xl text-cream">Details</h2>
+              <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {facts.map(([label, value]) => (
+                  <div key={label} className="rounded-[18px] bg-bg-card border border-white/[0.06] p-4">
+                    <dt className="label-caps text-slate-400">{label}</dt>
+                    <dd className="mt-1 text-sm font-semibold text-cream tabular-nums flex items-center gap-1.5">
+                      {label === 'Size on disk' && <HardDrive className="w-3.5 h-3.5 text-slate-400" />}
+                      {value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
         </div>
 
-        {/* Tab Body */}
-        <div className="bg-tech-surface border border-border-stroke border-t border-white/10 rounded-md p-5 shadow-subtle-card">
-          {activeTab === 'overview' && (
-            <div className="space-y-4 text-xs text-slate-300 leading-relaxed">
-              <p className="text-sm leading-relaxed text-slate-200">{game.description}</p>
-              
-              {settings.devTelemetryMode && (
-                <div className="p-3 bg-void-black border border-border-stroke rounded-md text-xs text-slate-300 flex items-start gap-2">
-                  <Terminal className="w-4 h-4 text-primary-accent shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-medium text-slate-200">Execution Target:</span>
-                    <p className="text-slate-400 font-mono text-[11px] mt-0.5">
-                      {game.id}.exe --auth-token "&lt;TOKEN&gt;" --player-name "{currentUser.callsign}"
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
+        {/* Purchase card: floats up over the hero */}
+        <aside className="w-full lg:w-[360px] shrink-0 lg:-mt-24 lg:sticky lg:top-4 rounded-[26px] bg-[#0F1216] border border-white/[0.08] shadow-modal p-6 space-y-5">
+          <div className="flex items-baseline justify-between">
+            <span className="label-caps text-slate-400">{isOwned ? 'In your account' : 'Price'}</span>
+            {isOwned ? (
+              <span className="text-sm font-semibold text-success flex items-center gap-1.5">
+                <Check className="w-4 h-4" /> In library
+              </span>
+            ) : typeof effectivePrice === 'number' ? (
+              <span className="flex items-baseline gap-2">
+                {game.discountPercent && typeof game.price === 'number' ? (
+                  <span className="text-sm text-slate-500 line-through tabular-nums">${game.price.toFixed(2)}</span>
+                ) : null}
+                <span className="font-display text-3xl text-white tabular-nums">
+                  <NumberTicker value={effectivePrice} decimalPlaces={2} prefix="$" />
+                </span>
+              </span>
+            ) : (
+              <span className="font-display text-2xl text-white">{effectivePrice}</span>
+            )}
+          </div>
+
+          {renderPrimaryAction()}
+
+          {isInstalled && !isRunning && !isDownloading && (
+            <button
+              onClick={() => {
+                if (!confirmUninstall) {
+                  setConfirmUninstall(true);
+                  return;
+                }
+                setConfirmUninstall(false);
+                void uninstallGame(game.id);
+              }}
+              onBlur={() => setConfirmUninstall(false)}
+              className={`w-full h-10 flex items-center justify-center gap-2 rounded-xl text-xs font-medium transition-surface cursor-default ${
+                confirmUninstall
+                  ? 'bg-danger/20 border border-danger/40 text-danger'
+                  : 'bg-white/[0.04] hover:bg-white/[0.08] text-slate-300 hover:text-white'
+              }`}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{confirmUninstall ? 'Click again to delete the installed files' : 'Uninstall'}</span>
+            </button>
           )}
 
-          {activeTab === 'specs' && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border border-border-stroke rounded-md overflow-hidden">
-                <thead className="bg-[#0E1217] border-b border-border-stroke text-slate-400 text-[11px] uppercase font-semibold tracking-wider">
-                  <tr>
-                    <th className="p-3">Component</th>
-                    <th className="p-3 text-slate-200">Minimum</th>
-                    <th className="p-3 text-slate-200">Recommended</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-stroke/60 text-slate-300 text-xs">
-                  <tr>
-                    <td className="p-3 font-medium text-slate-400">OS</td>
-                    <td className="p-3">{game.systemRequirements.minimum.os}</td>
-                    <td className="p-3 text-slate-100">{game.systemRequirements.recommended.os}</td>
-                  </tr>
-                  <tr>
-                    <td className="p-3 font-medium text-slate-400">Processor</td>
-                    <td className="p-3">{game.systemRequirements.minimum.processor}</td>
-                    <td className="p-3 text-slate-100">{game.systemRequirements.recommended.processor}</td>
-                  </tr>
-                  <tr>
-                    <td className="p-3 font-medium text-slate-400">Memory</td>
-                    <td className="p-3">{game.systemRequirements.minimum.memory}</td>
-                    <td className="p-3 text-slate-100">{game.systemRequirements.recommended.memory}</td>
-                  </tr>
-                  <tr>
-                    <td className="p-3 font-medium text-slate-400">Graphics</td>
-                    <td className="p-3">{game.systemRequirements.minimum.graphics}</td>
-                    <td className="p-3 text-slate-100">{game.systemRequirements.recommended.graphics}</td>
-                  </tr>
-                  <tr>
-                    <td className="p-3 font-medium text-slate-400">Storage</td>
-                    <td className="p-3">{game.systemRequirements.minimum.storage}</td>
-                    <td className="p-3 text-slate-100">{game.systemRequirements.recommended.storage}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {activeTab === 'dlc' && (
-            <div className="space-y-3">
-              {game.dlcs.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-400">
-                  No additional DLC or expansions available for this game.
-                </div>
-              ) : (
-                game.dlcs.map((dlc) => (
-                  <div
-                    key={dlc.id}
-                    className="p-3.5 bg-void-black/60 border border-border-stroke rounded-md flex items-center justify-between"
-                  >
-                    <div>
-                      <h4 className="text-xs font-medium text-slate-200">
-                        {dlc.title}
-                      </h4>
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        {dlc.description}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center space-x-3 shrink-0 ml-4 tabular-nums">
-                      <span className="text-xs font-semibold text-white">
-                        ${dlc.price.toFixed(2)}
-                      </span>
-                      {dlc.owned ? (
-                        <span className="px-2.5 py-1 bg-tactical-green/10 text-tactical-green border border-tactical-green/30 rounded-md text-[11px] font-medium">
-                          Acquired
-                        </span>
-                      ) : (
-                        <button
-                          onClick={() => alert(`DLC purchase simulated.`)}
-                          className="px-3 py-1 bg-primary-accent hover:bg-[#E66E00] text-void-black font-semibold text-xs rounded-md active:scale-[0.98]"
-                        >
-                          Buy DLC
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
-          {activeTab === 'patchNotes' && (
-            <div className="space-y-4">
-              {game.patchNotes.map((pn) => (
-                <div key={pn.version} className="space-y-1.5">
-                  <div className="flex items-center space-x-2 text-xs">
-                    <span className="px-2 py-0.5 bg-tech-elevated border border-white/10 text-slate-200 rounded-md font-medium">
-                      {pn.version}
-                    </span>
-                    <span className="text-slate-400 tabular-nums">{pn.date}</span>
-                  </div>
-                  <ul className="list-disc list-inside text-xs text-slate-300 space-y-1 pl-2">
-                    {pn.notes.map((n, i) => (
-                      <li key={i}>{n}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+          <ul className="pt-4 border-t border-white/[0.06] space-y-2.5 text-xs text-slate-300">
+            <li className="flex items-center gap-2.5"><Check className="w-3.5 h-3.5 text-accent" /> Checked against the publisher's checksum</li>
+            <li className="flex items-center gap-2.5"><Check className="w-3.5 h-3.5 text-accent" /> Signs in with your OneEngine account</li>
+            <li className="flex items-center gap-2.5"><Check className="w-3.5 h-3.5 text-accent" /> Your password never reaches the game</li>
+          </ul>
+        </aside>
       </div>
     </div>
   );

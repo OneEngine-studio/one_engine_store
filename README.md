@@ -1,30 +1,49 @@
 # OneEngine Store
 
-Desktop game store and library client (Electron / Tauri shell, React 19 + Vite + Tailwind).
-See [DESIGN.md](./DESIGN.md) for the design system specification.
+Desktop game store and launcher for OneEngine games (Electron + React + Vite + Tailwind), with its own Platform API
+(`services/platform-api`).
 
-## Setup
+## Features
+
+- Accounts: email sign-up with confirmation, sign-in, password reset, "Continue with Google", add a password to a
+  Google account.
+- Store: spotlight banner, category cards, a focus carousel of new games, game pages with key art and a price card.
+- Library, Downloads and Activity: install with checksum verification, resumable downloads, bandwidth limit,
+  play-time calendar.
+- Coins: buy coin bundles through Stripe Checkout via the payments service (see `docs/payments.md`).
+- Keyboard: `Ctrl+K` or `/` to search, `Esc` to go back or close, arrow keys in carousels.
+
+## Run it
 
 ```bash
 npm install
-cp .env.example .env   # then fill in VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY
+npm run electron:dev
 ```
 
-The app throws at startup if the Supabase env vars are missing — no silent mock fallback.
+The dev app reads its service address from `electron/app-config.json` (not committed) or `ONEENGINE_API_URL`.
+Supabase auth additionally requires `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` — copy `.env.example` to
+`.env` and fill them in; the app throws at startup if they are missing (no silent mock fallback).
 
-## Scripts
+## Checks
 
-| Command | Description |
+```bash
+npx tsc --noEmit
+npm test
+npm run build
+```
+
+## Architecture notes
+
+- Render crashes are caught by `src/components/ErrorBoundary.tsx` (wired in `src/main.tsx`).
+- Store unit tests live next to the modules they cover (`src/store/*.test.ts`, vitest).
+
+## Docs
+
+| Topic | File |
 | --- | --- |
-| `npm run dev` | Vite dev server |
-| `npm run build` | Type-check + production build |
-| `npm test` | Run unit tests (vitest) |
-| `npm run electron:dev` | Electron shell with dev server |
-| `npm run tauri` | Tauri CLI |
-
-## Architecture
-
-- `src/store/` — state modules: `data.ts` (static catalog), `useStore.tsx` (provider/behavior), `downloadMath.ts` (pure download math), `persistence.ts` (localStorage), `audio.ts`, `windowControls.ts`, `types.ts`
-- State for games, downloads, user, settings and notifications persists to `localStorage` (`oneengine-store-v1`)
-- Render crashes are caught by `src/components/ErrorBoundary.tsx`
-- Desktop runtime bridges live in `src/lib/launcherBridge.ts` (Electron IPC or Tauri invoke)
+| Visual design and motion rules | `DESIGN.md` |
+| Hosting the Platform API on AWS | `docs/aws-deploy.md`, `docs/go-live.md` |
+| Google sign-in | `docs/google-login.md` |
+| Releasing the installer | `docs/releasing.md` |
+| Publishing a game build | `docs/publishing-builds.md` |
+| Coin purchases (Stripe) | `docs/payments.md` |
