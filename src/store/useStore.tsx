@@ -9,7 +9,7 @@ import {
   ClientNotification,
   ToastNotification
 } from '../types/store';
-import { INITIAL_GAMES, PRESET_USERS, INITIAL_ARTICLES, INITIAL_NOTIFICATIONS } from './data';
+import { INITIAL_GAMES, PRESET_USERS, INITIAL_ARTICLES, INITIAL_NOTIFICATIONS, INITIAL_DOWNLOADS, DEFAULT_SETTINGS } from './data';
 import { playSynthesizerSound } from './audio';
 import { StoreContextType } from './types';
 import { clampSpeed, computeDiscountedPrice, computeEtaSeconds, tickDownloadItem } from './downloadMath';
@@ -17,31 +17,6 @@ import { loadPersistedState, savePersistedState } from './persistence';
 import * as windowControls from './windowControls';
 
 const StoreContext = createContext<StoreContextType | null>(null);
-
-const DEFAULT_SETTINGS: AppSettings = {
-  launchOnStartup: true,
-  downloadDirectory: 'C:\\OneEngine\\GameLibrary',
-  primaryAccent: '#FF7A00',
-  enableTactileAudio: true,
-  hardwareAcceleration: true,
-  devTelemetryMode: false,
-  bandwidthThrottleMbps: 0,
-};
-
-const INITIAL_DOWNLOADS: DownloadItem[] = [
-  {
-    gameId: 'rust-protocol',
-    title: 'RUST PROTOCOL: MECH DIVISION',
-    coverImage: 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?q=80&w=400&auto=format&fit=crop',
-    progress: 68.4,
-    downloadedGb: 32.8,
-    totalGb: 48.0,
-    speedMbps: 64.8,
-    diskSpeedMbps: 112.4,
-    status: 'DOWNLOADING',
-    etaSeconds: 210,
-  }
-];
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const persisted = useRef(loadPersistedState()).current;

@@ -1,4 +1,4 @@
-import { Game, UserProfile, Article, ClientNotification } from '../types/store';
+import { AppSettings, DownloadItem, Game, UserProfile, Article, ClientNotification } from '../types/store';
 
 export const INITIAL_GAMES: Game[] = [
   {
@@ -523,5 +523,30 @@ export const INITIAL_NOTIFICATIONS: ClientNotification[] = [
     time: '2h ago',
     read: true,
     type: 'system',
+  }
+];
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  launchOnStartup: true,
+  downloadDirectory: 'C:\OneEngine\GameLibrary',
+  primaryAccent: '#FF7A00',
+  enableTactileAudio: true,
+  hardwareAcceleration: true,
+  devTelemetryMode: false,
+  bandwidthThrottleMbps: 0,
+};
+
+export const INITIAL_DOWNLOADS: DownloadItem[] = [
+  {
+    gameId: 'rust-protocol',
+    title: 'RUST PROTOCOL: MECH DIVISION',
+    coverImage: 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?q=80&w=400&auto=format&fit=crop',
+    progress: 68.4,
+    downloadedGb: 32.8,
+    totalGb: 48.0,
+    speedMbps: 64.8,
+    diskSpeedMbps: 112.4,
+    status: 'DOWNLOADING',
+    etaSeconds: 210,
   }
 ];
