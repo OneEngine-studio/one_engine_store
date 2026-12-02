@@ -5,6 +5,7 @@ import { Sidebar } from './components/Sidebar';
 import { AuthModal } from './components/AuthModal';
 import { CommandPalette } from './components/CommandPalette';
 import { ToastContainer } from './components/ToastContainer';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { ArticleReaderModal } from './components/ArticleReaderModal';
 import { StoreScreen } from './screens/StoreScreen';
 import { GameDetailScreen } from './screens/GameDetailScreen';
@@ -64,9 +65,11 @@ const MainViewport: React.FC = () => {
 
 export function App() {
   return (
-    <StoreProvider>
-      <MainViewport />
-    </StoreProvider>
+    <ErrorBoundary>
+      <StoreProvider>
+        <MainViewport />
+      </StoreProvider>
+    </ErrorBoundary>
   );
 }
 
