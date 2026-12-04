@@ -12,6 +12,7 @@ import { makeMailer, type Mailer } from './mailer.js';
 import type { GoogleExchange } from './google.js';
 import { RateLimiter, TicketStore } from './tickets.js';
 import { registerPublisherRoutes } from './publisher.js';
+import { registerGameServiceRoutes } from './gameservices.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -404,6 +405,7 @@ export function buildServer({ cfg, db, tickets, verify, mailer, now = Date.now, 
   });
 
   registerPublisherRoutes(app, { cfg, db, requireUser, requireVerified });
+  registerGameServiceRoutes(app, { cfg, db, now, requireUser });
 
   registerAccountRoutes(app, {
     cfg,
