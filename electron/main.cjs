@@ -8,6 +8,7 @@ const { registerPaymentsIpc } = require('./payments.cjs');
 const { registerPublisherIpc } = require('./publisher.cjs');
 const { registerUpdateIpc } = require('./updates.cjs');
 const { registerInstallerIpc, stopEverything } = require('./installer.cjs');
+const { registerNotifyIpc } = require('./notify.cjs');
 
 let mainWindow = null;
 
@@ -140,7 +141,8 @@ app.whenReady().then(() => {
   registerUpdateIpc();
   const cfg = appConfig.get();
   if (cfg.gamesEnabled) {
-    registerInstallerIpc(() => mainWindow, { isTrustedSender, downloadOrigin: cfg.platformApiUrl });
+    registerInstallerIpc(() => mainWindow, { isTrustedSender, downloadOrigin: cfg.platformApiUrl, gameArgs: cfg.devGameArgs });
+    registerNotifyIpc(() => mainWindow, { isTrustedSender });
   }
   createWindow();
 

@@ -50,4 +50,5 @@ contextBridge.exposeInMainWorld('electronAPI', {
   launchGame: (payload) => ipcRenderer.invoke('launch-game', payload),
   killGame: (payload) => ipcRenderer.invoke('kill-game', payload),
   onGameExited: (callback) => subscribe('game-exited', callback),
+  notifyAchievement: (payload) => ipcRenderer.invoke('notify-achievement', payload),
 });

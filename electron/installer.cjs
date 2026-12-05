@@ -27,6 +27,7 @@ const jobs = new Map(); // gameId -> { abort: AbortController, intent: 'pause' |
 const running = new Map(); // gameId -> child process
 
 let getWindow = () => null;
+let extraGameArgs = []; // development launcher only (config.cjs devGameArgs); always empty when packaged
 
 const send = (channel, payload) => {
   const win = getWindow();
@@ -357,7 +358,7 @@ function launch({ libraryDir, gameId, ticket, playerName, userId }) {
   if (!record) return { success: false, message: 'The game is not installed. Install it first.' };
 
   // The ticket is single use and expires in 60 s, so it is safe on a command line.
-  const args = [`--oe-ticket=${ticket}`, `--oe-user=${userId || ''}`, `--oe-name=${playerName || ''}`];
+  const args = [`--oe-ticket=${ticket}`, `--oe-user=${userId || ''}`, `--oe-name=${playerName || ''}`, ...extraGameArgs];
   const child = spawn(record.executablePath, args, { cwd: path.dirname(record.executablePath), detached: false });
   running.set(gameId, child);
 
@@ -377,9 +378,10 @@ function launch({ libraryDir, gameId, ticket, playerName, userId }) {
   });
 }
 
-function registerInstallerIpc(windowGetter, { isTrustedSender = () => true, downloadOrigin = '' } = {}) {
+function registerInstallerIpc(windowGetter, { isTrustedSender = () => true, downloadOrigin = '', gameArgs = [] } = {}) {
   getWindow = windowGetter;
   allowedDownloadOrigin = downloadOrigin;
+  extraGameArgs = Array.isArray(gameArgs) ? gameArgs.slice(0, 16) : [];
 
   const guard = (fn) => async (event, payload) => {
     if (!isTrustedSender(event)) return { ok: false, status: 'error', success: false, message: 'Request refused.' };

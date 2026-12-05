@@ -1,6 +1,6 @@
 import React from 'react';
 import { useStore } from '../store/useStore';
-import { Bell, BellOff, Check, Sparkles, HardDrive } from 'lucide-react';
+import { Bell, BellOff, Check, Sparkles, HardDrive, Trophy } from 'lucide-react';
 
 interface NotificationPopoverProps {
   isOpen: boolean;
@@ -58,7 +58,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({ isOpen
             </span>
             <div>
               <p className="text-sm font-semibold text-cream">You're all caught up</p>
-              <p className="text-xs text-slate-400 mt-1">Updates, finished installs and news show up here.</p>
+              <p className="text-xs text-slate-400 mt-1">Updates, finished installs and achievements show up here.</p>
             </div>
           </div>
         ) : (
@@ -75,6 +75,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({ isOpen
                 <div className="flex items-center gap-2">
                   {item.type === 'update' && <Sparkles className="w-3.5 h-3.5 text-accent" />}
                   {item.type === 'system' && <HardDrive className="w-3.5 h-3.5 text-success" />}
+                  {item.type === 'achievement' && <Trophy className="w-3.5 h-3.5 text-accent" />}
                   <span className="text-xs font-semibold text-slate-200">
                     {item.title}
                   </span>

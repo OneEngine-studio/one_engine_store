@@ -7,6 +7,7 @@ import {
   AppSettings,
   ClientNotification,
   ToastNotification,
+  AchievementToast,
 } from '../types/store';
 import { platformApi, PlatformError, type AppInfo, type PlatformProduct, type PlatformUser } from '../lib/platformApi';
 import { recordPlayDay } from '../lib/playLog';
@@ -17,6 +18,9 @@ import { playUiSound } from '../lib/uiSound';
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 const ACTIVE_STATUSES: DownloadItem['status'][] = ['DOWNLOADING', 'VERIFYING', 'EXTRACTING'];
+const ACHIEVEMENT_POLL_MS = 8000;
+const ACHIEVEMENT_AFTER_EXIT_MS = 30000;
+const ACHIEVEMENT_TOAST_MS = 6500;
 
 // Artwork that ships with the launcher, by product id. Games without any simply show no picture.
 const ARTWORK: Record<string, string> = {
@@ -186,6 +190,9 @@ interface StoreContextType {
   speedTelemetryHistory: number[];
   notifications: ClientNotification[];
   toasts: ToastNotification[];
+  /** Achievements unlocked in a running game, newest last (the Steam-style corner cards). */
+  achievementToasts: AchievementToast[];
+  dismissAchievementToast: (id: string) => void;
   canGoBack: boolean;
   canGoForward: boolean;
 
@@ -253,6 +260,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [speedTelemetryHistory, setSpeedTelemetryHistory] = useState<number[]>([]);
   const [notifications, setNotifications] = useState<ClientNotification[]>([]);
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
+  const [achievementToasts, setAchievementToasts] = useState<AchievementToast[]>([]);
+  // gameId -> achievement ids already unlocked when watching began; only unlocks after that are announced
+  const knownUnlocks = useRef<Record<string, Set<string>>>({});
+  const [watchUntil, setWatchUntil] = useState<{ gameId: string; until: number } | null>(null);
 
   // Navigation History Stack
   const [history, setHistory] = useState<Array<{ tab: NavigationTab; gameId?: string }>>([{ tab: 'store' }]);
@@ -479,6 +490,59 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => clearInterval(timer);
   }, [runningGameId]);
 
+  // Achievements unlocked while a game runs, like Steam: the game's own server reports them to OneEngine, the launcher
+  // asks every few seconds and announces new ones (corner card, the bell, and a Windows notification when the game is
+  // in front). The first answer of a session is only the baseline, so nothing unlocked earlier is announced again.
+  const watchedGameId =
+    runningGameId ?? (watchUntil && watchUntil.until > Date.now() ? watchUntil.gameId : null);
+  useEffect(() => {
+    if (!watchedGameId || !isAuthenticated || !currentUser.id) return;
+    const gameId = watchedGameId;
+    let live = true;
+    const check = async () => {
+      let data;
+      try {
+        data = await platformApi.achievements(gameId);
+      } catch {
+        return; // the service did not answer: try again next time, say nothing
+      }
+      if (!live) return;
+      const unlocked = data.items.filter((a) => a.unlocked);
+      const known = knownUnlocks.current[gameId];
+      if (!known) {
+        knownUnlocks.current[gameId] = new Set(unlocked.map((a) => a.id));
+        return;
+      }
+      const fresh = unlocked.filter((a) => !known.has(a.id)).sort((a, b) => (a.unlockedAt ?? 0) - (b.unlockedAt ?? 0));
+      for (const a of fresh) {
+        known.add(a.id);
+        const gameTitle = gamesRef.current.find((g) => g.id === gameId)?.title ?? 'your game';
+        const id = `ach_${gameId}_${a.id}`;
+        setAchievementToasts((prev) => [...prev.filter((t) => t.id !== id).slice(-2), { id, gameId, gameTitle, name: a.name, description: a.description }]);
+        setTimeout(() => setAchievementToasts((prev) => prev.filter((t) => t.id !== id)), ACHIEVEMENT_TOAST_MS);
+        notify('Achievement unlocked', `${a.name} · ${gameTitle}`, 'achievement');
+        void LauncherBridge.notifyAchievement({ gameTitle, name: a.name, description: a.description });
+      }
+      if (fresh.length) triggerSound('purchase');
+    };
+    void check();
+    const timer = setInterval(check, ACHIEVEMENT_POLL_MS);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchedGameId, isAuthenticated, currentUser.id]);
+
+  // the after-exit watch window ends on its own
+  useEffect(() => {
+    if (!watchUntil) return;
+    const t = setTimeout(() => setWatchUntil(null), Math.max(0, watchUntil.until - Date.now()));
+    return () => clearTimeout(t);
+  }, [watchUntil]);
+
+  const dismissAchievementToast = (id: string) => setAchievementToasts((prev) => prev.filter((t) => t.id !== id));
+
   // Live progress from the installer in the desktop app's main process.
   useEffect(() => {
     return LauncherBridge.onInstallProgress((p) => {
@@ -510,6 +574,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setRunningGameId((current) => (current === gameId ? null : current));
       setLaunchingGameId((current) => (current === gameId ? null : current));
       setCurrentUser((prev) => ({ ...prev, status: 'ONLINE', currentGame: undefined }));
+      // the game's server may report the last match a little after the game closed: keep watching for a while
+      setWatchUntil({ gameId, until: Date.now() + ACHIEVEMENT_AFTER_EXIT_MS });
       if (stoppedByUser.current.delete(gameId)) return;
       if (code !== 0 && code !== null) {
         addToast(`The game closed unexpectedly (exit code ${code}).`, 'warning');
@@ -740,6 +806,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     recordPlayDay();
     launchedAt.current[gameId] = Date.now();
+    delete knownUnlocks.current[gameId]; // a new session: its first answer is the new baseline
+    setWatchUntil(null);
     triggerSound('launch');
     setRunningGameId(gameId);
     setSessionElapsedSeconds(0);
@@ -1031,6 +1099,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         speedTelemetryHistory,
         notifications,
         toasts,
+        achievementToasts,
+        dismissAchievementToast,
         canGoBack: historyIndex > 0,
         canGoForward: historyIndex < history.length - 1,
         navigate,

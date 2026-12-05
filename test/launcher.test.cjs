@@ -214,3 +214,28 @@ test('updates: only offers installers from the official releases repo', () => {
   assert.equal(summarize({ ...release(''), tag_name: 'v1.0.0' }, '1.2.0').available, false);
   assert.equal(summarize({ ...release(''), prerelease: true }, '1.2.0').available, false);
 });
+
+// ---- achievement notifications and development game arguments ----
+test('achievement notification: plain one-line text, length-capped, nothing without a name', () => {
+  const { achievementNotice } = require('../electron/notify.cjs');
+  const n = achievementNotice({ gameTitle: 'Railbound', name: 'End of the Line', description: 'Win a match.' });
+  assert.equal(n.title, 'Achievement unlocked');
+  assert.equal(n.body, 'End of the Line · Win a match.\nRailbound');
+  assert.equal(achievementNotice({ name: '' }), null);
+  assert.equal(achievementNotice(null), null);
+  assert.equal(achievementNotice({ name: 42 }), null);
+  const odd = achievementNotice({ name: 'A\u0000\nB', description: 'x'.repeat(500) });
+  assert.ok(odd.body.startsWith('A B · '));
+  assert.ok(odd.body.length < 220);
+});
+
+test('development game arguments: tokens only, and never in a packaged launcher', () => {
+  const { devArgs, get } = require('../electron/config.cjs');
+  assert.deepEqual(devArgs('-test-nakama http://127.0.0.1:17350  -test-nakama-key testkey'), ['-test-nakama', 'http://127.0.0.1:17350', '-test-nakama-key', 'testkey']);
+  assert.deepEqual(devArgs(undefined), []);
+  assert.equal(devArgs(Array(40).fill('-x').join(' ')).length, 16);
+  assert.deepEqual(devArgs('ok caf\u00e9'), ['ok']);
+  // the electron stand-in above is a packaged app: the environment is not read at all
+  process.env.ONEENGINE_GAME_ARGS = '-test-nakama http://127.0.0.1:17350';
+  assert.deepEqual(get().devGameArgs, []);
+});

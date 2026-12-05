@@ -80,6 +80,8 @@ export interface ElectronAPI {
   launchGame: (payload: LaunchGamePayload) => Promise<LaunchResult>;
   killGame: (payload: { gameId: string }) => Promise<boolean>;
   onGameExited: (callback: (data: { pid: number; gameId: string; code: number }) => void) => () => void;
+  /** Windows notification for an unlock, shown only while the launcher is not the window in front. */
+  notifyAchievement?: (payload: { gameTitle: string; name: string; description: string }) => Promise<{ shown: boolean }>;
 }
 
 declare global {

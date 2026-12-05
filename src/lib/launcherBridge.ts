@@ -69,4 +69,9 @@ export const LauncherBridge = {
   onGameExited(callback: (status: { code: number; pid: number; gameId: string }) => void): () => void {
     return api()?.onGameExited(callback) ?? (() => {});
   },
+
+  /** Desktop notification for an unlock (the desktop app decides whether to show it: not while it is in front). */
+  async notifyAchievement(payload: { gameTitle: string; name: string; description: string }): Promise<boolean> {
+    return (await api()?.notifyAchievement?.(payload))?.shown ?? false;
+  },
 };

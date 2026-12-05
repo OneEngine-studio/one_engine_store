@@ -72,11 +72,20 @@ export interface ClientNotification {
   description: string;
   time: string;
   read: boolean;
-  type: 'update' | 'system';
+  type: 'update' | 'system' | 'achievement';
 }
 
 export interface ToastNotification {
   id: string;
   message: string;
   type: 'info' | 'success' | 'warning';
+}
+
+/** An achievement the player just unlocked in a running game, shown as the Steam-style corner card. */
+export interface AchievementToast {
+  id: string;
+  gameId: string;
+  gameTitle: string;
+  name: string;
+  description: string;
 }

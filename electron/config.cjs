@@ -33,8 +33,21 @@ function load() {
   // Game download, install and launch ship switched off until that phase is released.
   const gamesEnabled = packaged ? shipped.gamesEnabled === true : env.ONEENGINE_ENABLE_GAMES === 'true' || shipped.gamesEnabled === true;
 
-  return { packaged, platformApiUrl, paymentsApiUrl, gamesEnabled, version: app.getVersion() };
+  // Development only (never in a packaged launcher): extra arguments for every game it starts, for example a local
+  // game backend: ONEENGINE_GAME_ARGS="-test-nakama http://127.0.0.1:17350 -test-nakama-key testkey".
+  const devGameArgs = packaged ? [] : devArgs(env.ONEENGINE_GAME_ARGS);
+
+  return { packaged, platformApiUrl, paymentsApiUrl, gamesEnabled, devGameArgs, version: app.getVersion() };
+}
+
+/** Space-separated arguments (no quoting); at most 16, each a short printable token. */
+function devArgs(value) {
+  if (typeof value !== 'string') return [];
+  return value
+    .split(/\s+/)
+    .filter((a) => a && a.length <= 200 && /^[\x21-\x7e]+$/.test(a))
+    .slice(0, 16);
 }
 
 let cached = null;
-module.exports = { get: () => (cached ??= load()) };
+module.exports = { get: () => (cached ??= load()), devArgs };
