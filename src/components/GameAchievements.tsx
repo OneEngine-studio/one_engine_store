@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Lock, Trophy } from 'lucide-react';
 import { platformApi, type PlatformAchievements } from '../lib/platformApi';
+import { useStore } from '../store/useStore';
 import { Skeleton } from './ui/Skeleton';
 
 const FIRST_ROWS = 6;
@@ -15,11 +16,18 @@ export const GameAchievements: React.FC<{ productId: string; userId: string }> =
   const [data, setData] = useState<PlatformAchievements | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [showAll, setShowAll] = useState(false);
+  // goes up when the launcher sees new unlocks while the game runs: the list then reloads in place (no skeleton)
+  const refresh = useStore().achievementUpdates[productId] ?? 0;
+  const shownFor = useRef('');
 
   useEffect(() => {
     let live = true;
-    setState('loading');
-    setShowAll(false);
+    const key = `${productId}|${userId}`;
+    if (shownFor.current !== key) {
+      shownFor.current = key;
+      setState('loading');
+      setShowAll(false);
+    }
     platformApi
       .achievements(productId)
       .then((d) => {
@@ -27,11 +35,11 @@ export const GameAchievements: React.FC<{ productId: string; userId: string }> =
         setData(d);
         setState('ready');
       })
-      .catch(() => live && setState('failed'));
+      .catch(() => live && setState((s) => (s === 'ready' ? s : 'failed')));   // a failed refresh keeps the list
     return () => {
       live = false;
     };
-  }, [productId, userId]);
+  }, [productId, userId, refresh]);
 
   if (state === 'loading') {
     return (

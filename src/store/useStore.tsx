@@ -193,6 +193,8 @@ interface StoreContextType {
   /** Achievements unlocked in a running game, newest last (the Steam-style corner cards). */
   achievementToasts: AchievementToast[];
   dismissAchievementToast: (id: string) => void;
+  /** Per game: goes up each time the launcher sees new unlocks, so an open game page reloads its achievement list. */
+  achievementUpdates: Record<string, number>;
   canGoBack: boolean;
   canGoForward: boolean;
 
@@ -261,6 +263,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [notifications, setNotifications] = useState<ClientNotification[]>([]);
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
   const [achievementToasts, setAchievementToasts] = useState<AchievementToast[]>([]);
+  const [achievementUpdates, setAchievementUpdates] = useState<Record<string, number>>({});
   // gameId -> achievement ids already unlocked when watching began; only unlocks after that are announced
   const knownUnlocks = useRef<Record<string, Set<string>>>({});
   const [watchUntil, setWatchUntil] = useState<{ gameId: string; until: number } | null>(null);
@@ -523,7 +526,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         notify('Achievement unlocked', `${a.name} · ${gameTitle}`, 'achievement');
         void LauncherBridge.notifyAchievement({ gameTitle, name: a.name, description: a.description });
       }
-      if (fresh.length) triggerSound('purchase');
+      if (fresh.length) {
+        triggerSound('purchase');
+        setAchievementUpdates((prev) => ({ ...prev, [gameId]: (prev[gameId] ?? 0) + 1 }));
+      }
     };
     void check();
     const timer = setInterval(check, ACHIEVEMENT_POLL_MS);
@@ -1101,6 +1107,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         toasts,
         achievementToasts,
         dismissAchievementToast,
+        achievementUpdates,
         canGoBack: historyIndex > 0,
         canGoForward: historyIndex < history.length - 1,
         navigate,
