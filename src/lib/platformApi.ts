@@ -67,6 +67,33 @@ export interface LaunchTicket {
   expiresAt: number;
 }
 
+/** One achievement as the game's server reported it. Hidden ones keep their name secret until unlocked. */
+export interface PlatformAchievement {
+  id: string;
+  name: string;
+  description: string;
+  hidden: boolean;
+  icon: string;
+  unlocked: boolean;
+  unlockedAt: number | null;
+  /** Share of the game's owners who have it, 0–100. */
+  globalPercent: number;
+}
+
+export interface PlatformAchievements {
+  productId: string;
+  unlocked: number;
+  total: number;
+  items: PlatformAchievement[];
+}
+
+/** Play time the game's own server counted, per game. */
+export interface PlatformPlaytime {
+  productId: string;
+  totalSeconds: number;
+  lastPlayedAt: number | null;
+}
+
 export class PlatformError extends Error {
   constructor(
     message: string,
@@ -367,6 +394,14 @@ class PlatformApi {
     return this.call<PlatformBuild>(`/v1/products/${encodeURIComponent(productId)}/builds/latest?platform=win64`, {
       auth: true,
     });
+  }
+
+  async achievements(productId: string): Promise<PlatformAchievements> {
+    return this.call<PlatformAchievements>(`/v1/me/achievements?productId=${encodeURIComponent(productId)}`, { auth: true });
+  }
+
+  async playtime(): Promise<PlatformPlaytime[]> {
+    return (await this.call<{ items?: PlatformPlaytime[] }>('/v1/me/playtime', { auth: true })).items ?? [];
   }
 
   async launchTicket(productId: string): Promise<LaunchTicket> {

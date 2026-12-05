@@ -132,6 +132,9 @@ const ROUTES = [
   ['POST', new RegExp(`^/v1/library/${ID}/claim$`), true, true],
   ['GET', new RegExp(`^/v1/products/${ID}/builds/latest[?]platform=win64$`), true, true],
   ['POST', /^\/v1\/launch-tickets$/, true, true],
+  // achievements and play time the game's server reported (read only)
+  ['GET', new RegExp(`^/v1/me/achievements[?]productId=${ID}$`), true, true],
+  ['GET', /^\/v1\/me\/playtime$/, true, true],
 ];
 const MAX_BODY_BYTES = 16 * 1024;
 

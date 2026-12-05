@@ -48,6 +48,12 @@ test('the page can only reach the listed routes', () => {
   assert.ok(ok('POST', '/v1/library/railbound/claim', true));
   assert.ok(ok('GET', '/v1/products/railbound/builds/latest?platform=win64', true));
   assert.ok(!ok('GET', '/v1/depot/railbound/win64/x.zip', true));
+  assert.ok(ok('GET', '/v1/me/achievements?productId=railbound', true));
+  assert.ok(ok('GET', '/v1/me/playtime', true));
+  assert.ok(!ok('GET', '/v1/me/playtime'), 'play time is a game route');
+  assert.ok(!ok('GET', '/v1/me/achievements?productId=railbound&x=1', true));
+  assert.ok(!ok('POST', '/internal/achievements/unlock', true), 'unlocks come only from game servers');
+  assert.ok(!ok('POST', '/internal/playtime', true));
 });
 
 test('only the packaged index.html counts as the app', () => {

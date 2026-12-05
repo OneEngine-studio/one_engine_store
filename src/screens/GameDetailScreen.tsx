@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useStore } from '../store/useStore';
 import {
   Play,
@@ -16,6 +16,12 @@ import {
 import { NumberTicker } from '../components/ui/NumberTicker';
 import { ComingSoon } from '../components/ui/ComingSoon';
 import { Icon3D, type Icon3DKind } from '../components/ui/Icon3D';
+import { GameAchievements } from '../components/GameAchievements';
+import { platformApi } from '../lib/platformApi';
+
+/** "42 min" under an hour, "3.5 h" after. */
+const formatPlayTime = (seconds: number): string =>
+  seconds < 3600 ? `${Math.max(1, Math.round(seconds / 60))} min` : `${+(seconds / 3600).toFixed(1)} h`;
 
 /** Which 3D icon stands in for a game that has no artwork yet. */
 const artFor = (words: string[]): Icon3DKind => {
@@ -51,6 +57,23 @@ export const GameDetailScreen: React.FC = () => {
   const game = games.find((g) => g.id === selectedGameId) || games[0];
   const [bannerFailed, setBannerFailed] = useState(false);
   const [confirmUninstall, setConfirmUninstall] = useState(false);
+  // play time the game's own server counted (all PCs); the launcher's own count only covers this PC
+  const [serverSeconds, setServerSeconds] = useState(0);
+  const gameId = game?.id ?? '';
+  const signedInOwner = gamesEnabled && !!currentUser.id && currentUser.ownedGameIds.includes(gameId);
+
+  useEffect(() => {
+    setServerSeconds(0);
+    if (!signedInOwner) return;
+    let live = true;
+    platformApi
+      .playtime()
+      .then((items) => live && setServerSeconds(items.find((p) => p.productId === gameId)?.totalSeconds ?? 0))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [gameId, signedInOwner, runningGameId]);
 
   if (!game) {
     return (
@@ -190,13 +213,14 @@ export const GameDetailScreen: React.FC = () => {
   const art = artFor(game.tags.concat(game.genre ?? ''));
   const hasBanner = !!(game.heroBanner || game.coverImage) && !bannerFailed;
   const bannerSrc = game.heroBanner || game.coverImage;
+  const playSeconds = Math.max(serverSeconds, Math.round(game.playHours * 3600));
   const facts: Array<[string, React.ReactNode]> = [
     ...(game.developer ? [['Developer', game.developer] as [string, React.ReactNode]] : []),
     ...(game.installed ? [['Installed version', game.installedVersion || '—'] as [string, React.ReactNode]] : []),
     ...(game.installed
       ? [['Size on disk', <NumberTicker key="size" value={game.installSizeGb} decimalPlaces={1} suffix=" GB" />] as [string, React.ReactNode]]
       : []),
-    ...(game.playHours > 0 ? [['Time played', `${game.playHours} h`] as [string, React.ReactNode]] : []),
+    ...(playSeconds > 0 ? [['Time played', formatPlayTime(playSeconds)] as [string, React.ReactNode]] : []),
   ];
 
   return (
@@ -301,6 +325,8 @@ export const GameDetailScreen: React.FC = () => {
               </dl>
             </section>
           )}
+
+          {signedInOwner && <GameAchievements productId={game.id} userId={currentUser.id} />}
         </div>
 
         {/* Purchase card: floats up over the hero */}
