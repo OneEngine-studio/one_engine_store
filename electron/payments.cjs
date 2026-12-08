@@ -106,11 +106,13 @@ async function ensureSession(baseUrl) {
   return problem(res.status || 502, 'payments_unavailable', 'Payments are not available right now.');
 }
 
-/** Stripe's hosted page only: nothing else is ever opened for a checkout. */
+/** Stripe's hosted checkout page only (/c/... paths): nothing else is ever opened for a checkout. */
 function stripeCheckoutUrl(value) {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && url.hostname === 'checkout.stripe.com' && !url.username && !url.password ? url.href : '';
+    return url.protocol === 'https:' && url.hostname === 'checkout.stripe.com' && url.pathname.startsWith('/c/') && !url.username && !url.password
+      ? url.href
+      : '';
   } catch {
     return '';
   }
