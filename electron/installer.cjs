@@ -21,7 +21,9 @@ const GAME_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 const SHA256 = /^[0-9a-f]{64}$/i;
 const PROGRESS_INTERVAL_MS = 250;
 // A build far bigger than this is not a game; refusing it also stops a zip bomb from filling the disk.
-const MAX_UNPACKED_BYTES = 64 * 1024 ** 3;
+const MAX_UNPACKED_BYTES = 32 * 1024 ** 3;
+// The zip itself may never exceed the same ceiling.
+const MAX_DOWNLOAD_BYTES = 32 * 1024 ** 3;
 
 const jobs = new Map(); // gameId -> { abort: AbortController, intent: 'pause' | 'cancel' | null }
 const running = new Map(); // gameId -> child process
@@ -108,6 +110,14 @@ function dirSize(dir) {
   return total;
 }
 
+function countFiles(dir) {
+  let count = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    count += entry.isDirectory() ? countFiles(path.join(dir, entry.name)) : 1;
+  }
+  return count;
+}
+
 async function sha256Of(file, signal) {
   const hash = crypto.createHash('sha256');
   for await (const chunk of fs.createReadStream(file)) {
@@ -128,6 +138,7 @@ function unzip(zipFile, destDir, signal) {
     yauzl.open(zipFile, { lazyEntries: true, autoClose: true }, (openErr, zip) => {
       if (openErr) return reject(openErr);
       let unpacked = 0;
+      let fileCount = 0;
       let finished = false;
       const fail = (err) => {
         if (finished) return;
@@ -139,7 +150,7 @@ function unzip(zipFile, destDir, signal) {
       zip.on('end', () => {
         if (finished) return;
         finished = true;
-        resolve();
+        resolve(fileCount);
       });
       zip.on('entry', async (entry) => {
         try {
@@ -157,6 +168,7 @@ function unzip(zipFile, destDir, signal) {
           if (isDirectory) {
             fs.mkdirSync(target, { recursive: true });
           } else if (!isLink) {
+            fileCount += 1;
             fs.mkdirSync(path.dirname(target), { recursive: true });
             const read = await new Promise((res, rej) => zip.openReadStream(entry, (e, stream) => (e ? rej(e) : res(stream))));
             await pipeline(read, fs.createWriteStream(target), { signal });
@@ -250,6 +262,7 @@ async function install({ gameId, libraryDir, build, throttleMBps }) {
   }
   if (!SHA256.test(build.sha256 || '')) throw new Error('The service sent no checksum for this build.');
   if (!Number.isFinite(build.sizeBytes) || build.sizeBytes <= 0) throw new Error('The service sent no size for this build.');
+  if (build.sizeBytes > MAX_DOWNLOAD_BYTES) throw new Error('The build is larger than the launcher accepts.');
   if (typeof build.buildId !== 'string' || !/^[\w.-]{1,80}$/.test(build.buildId)) throw new Error('Invalid build.');
   executableIn(path.join(dir, 'current'), build.executable);
 
@@ -288,7 +301,7 @@ async function install({ gameId, libraryDir, build, throttleMBps }) {
     emit('extracting', { received: build.sizeBytes });
     fs.rmSync(staging, { recursive: true, force: true });
     fs.mkdirSync(staging, { recursive: true });
-    await unzip(zip, staging, job.abort.signal);
+    const fileCount = await unzip(zip, staging, job.abort.signal);
 
     // Some zips wrap everything in one folder; the executable path from the server is relative to the build root.
     let buildRoot = staging;
@@ -312,6 +325,7 @@ async function install({ gameId, libraryDir, build, throttleMBps }) {
       executable: build.executable,
       sha256: build.sha256.toLowerCase(),
       sizeBytes: dirSize(current),
+      fileCount,
       installedAt: new Date().toISOString(),
     };
     const tmpRecord = path.join(dir, 'install.json.tmp');
@@ -440,9 +454,9 @@ function registerInstallerIpc(windowGetter, { isTrustedSender = () => true, down
     guard(async ({ libraryDir, gameId }) => {
       const record = readInstall(libraryRoot(libraryDir), gameId);
       if (!record) return { ok: false, status: 'error', message: 'The game is not installed.' };
-      // The zip is gone after install, so integrity is checked by size: anything added, removed or truncated shows up.
-      const actual = dirSize(path.join(gameDir(libraryRoot(libraryDir), gameId), 'current'));
-      if (actual !== record.sizeBytes) {
+      // The zip is gone after install, so integrity is checked by size and file count: anything added, removed or truncated shows up.
+      const currentDir = path.join(gameDir(libraryRoot(libraryDir), gameId), 'current');
+      if (dirSize(currentDir) !== record.sizeBytes || countFiles(currentDir) !== record.fileCount) {
         return { ok: false, status: 'error', message: 'Some game files are missing or changed. Reinstall to repair them.' };
       }
       return { ok: true, install: record };
