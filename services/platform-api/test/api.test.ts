@@ -309,3 +309,14 @@ describe('builds and depot', () => {
     expect(plain.statusCode).not.toBe(200);
   });
 });
+
+describe('catalog currency', () => {
+  it('accepts a 3-letter currency and falls back to USD', async () => {
+    const ctx = setup();
+    const eur = await ctx.app.inject({ method: 'GET', url: '/v1/catalog?currency=eur' });
+    expect(eur.statusCode).toBe(200);
+    const bad = await ctx.app.inject({ method: 'GET', url: '/v1/catalog?currency=toolong' });
+    expect(bad.statusCode).toBe(200); // falls back to USD
+    expect(bad.json().items[0].price.currency).toBe('USD');
+  });
+});
