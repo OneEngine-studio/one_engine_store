@@ -52,3 +52,10 @@ test('payments route allowlist rejects lookalikes and non-listed verbs', () => {
   assert.equal(cleanBody('/api/v1/shop/purchases', { itemSku: 'x'.repeat(65) }), null);
   assert.deepEqual(cleanBody('/api/v1/shop/purchases', { itemSku: 'ok_1' }), { itemSku: 'ok_1' });
 });
+
+test('stripe checkout url must be a hosted /c/ page', () => {
+  const { stripeCheckoutUrl } = require('../electron/payments.cjs');
+  assert.ok(stripeCheckoutUrl('https://checkout.stripe.com/c/pay/cs_test_abc'));
+  assert.equal(stripeCheckoutUrl('https://checkout.stripe.com/'), '');
+  assert.equal(stripeCheckoutUrl('https://checkout.stripe.com/session/abc'), '');
+});
