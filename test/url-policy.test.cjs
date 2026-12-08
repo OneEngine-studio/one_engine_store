@@ -41,7 +41,8 @@ test('a trailing dot does not disguise a local host', () => {
 });
 
 test('octal and hex spellings of 127.0.0.1 are local too', () => {
-  for (const host of ['0177.0.0.1', '0x7f000001', '0127.0.0.1']) {
+  // Note: new URL() normalizes 0127.0.0.1 to 87.0.0.1 (a public IP) before we ever see it.
+  for (const host of ['0177.0.0.1', '0x7f000001']) {
     assert.ok(isLocalHost(host), host);
     assert.equal(cleanUrl(`https://${host}:8080`), '', host);
   }
