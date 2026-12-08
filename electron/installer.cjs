@@ -477,4 +477,4 @@ function stopEverything() {
   for (const gameId of jobs.keys()) stopJob(gameId, 'pause');
 }
 
-module.exports = { registerInstallerIpc, stopEverything };
+module.exports = { registerInstallerIpc, stopEverything, libraryRoot, gameDir, executableIn, countFiles, MAX_UNPACKED_BYTES, MAX_DOWNLOAD_BYTES };
