@@ -9,12 +9,15 @@ const DEFAULT_TIMEOUT_MS = 3 * 60 * 1000;
 
 const b64url = (buffer) => buffer.toString('base64url');
 
+const escapeHtml = (value) =>
+  String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 const page = (title, message) =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title>` +
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>` +
   `<meta name="viewport" content="width=device-width,initial-scale=1"><style>` +
   `body{margin:0;min-height:100vh;display:grid;place-items:center;background:#13171D;color:#ffffff;font:16px/1.5 system-ui,sans-serif}` +
   `main{max-width:26rem;padding:2rem;text-align:center}h1{font-size:1.25rem;margin:0 0 .5rem}p{margin:0;color:#B9C1CC}</style></head>` +
-  `<body><main><h1>${title}</h1><p>${message}</p></main></body></html>`;
+  `<body><main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p></main></body></html>`;
 
 let active = null;
 
@@ -99,4 +102,4 @@ function authorize({ clientId, openUrl, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   });
 }
 
-module.exports = { authorize, cancel, AUTH_URL };
+module.exports = { authorize, cancel, AUTH_URL, page, escapeHtml };
