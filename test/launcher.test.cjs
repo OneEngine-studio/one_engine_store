@@ -208,3 +208,16 @@ test('updates: only offers installers from the official releases repo', () => {
   assert.equal(summarize({ ...release(''), tag_name: 'v1.0.0' }, '1.2.0').available, false);
   assert.equal(summarize({ ...release(''), prerelease: true }, '1.2.0').available, false);
 });
+
+test('the installer caps build sizes and verifies size plus file count', () => {
+  const installer = fs.readFileSync(path.join(root, 'electron', 'installer.cjs'), 'utf8');
+  assert.ok(installer.includes('MAX_UNPACKED_BYTES = 32 * 1024 ** 3'));
+  assert.ok(installer.includes('MAX_DOWNLOAD_BYTES = 32 * 1024 ** 3'));
+  assert.ok(installer.includes('fileCount'), 'install.json should record the file count');
+  assert.ok(installer.includes('countFiles(currentDir) !== record.fileCount'), 'verify should check the file count');
+});
+
+test('release notes shown to the player are capped in length', () => {
+  const updates = fs.readFileSync(path.join(root, 'electron', 'updates.cjs'), 'utf8');
+  assert.ok(updates.includes("release.body.slice(0, 2000)"));
+});
