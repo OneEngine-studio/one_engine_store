@@ -57,3 +57,17 @@ test('check falls back to the cached answer when GitHub is unreachable', async (
     global.fetch = realFetch;
   }
 });
+
+test('check falls back to cache on a non-ok GitHub answer too', async () => {
+  const release = { tag_name: 'v9.0.0', html_url: 'https://github.com/oneenginedev/oneengine/releases/tag/v9.0.0', assets: [] };
+  const realFetch = global.fetch;
+  global.fetch = async () => ({ ok: true, json: async () => release });
+  try {
+    await check(true);
+    global.fetch = async () => ({ ok: false, status: 403, json: async () => ({}) });
+    const res = await check(true);
+    assert.equal(res.latest, '9.0.0');
+  } finally {
+    global.fetch = realFetch;
+  }
+});
