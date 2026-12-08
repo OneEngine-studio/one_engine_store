@@ -30,7 +30,15 @@ Supabase auth additionally requires `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_
 npx tsc --noEmit
 npm test
 npm run build
+cd services/platform-api && npm test   # Platform API tests (vitest)
 ```
+
+## Release safety notes
+
+- `npm run dist` refuses to write a config without a public `https://` Platform API address; a localhost
+  installer is only possible with `ALLOW_LOCAL_BUILD=1` and must never be published (see `docs/releasing.md`).
+- Installers are currently unsigned; add a code signing certificate before a public release.
+- Game builds are capped at 32 GiB (zip and unpacked) and integrity is checked by checksum, size and file count.
 
 ## Architecture notes
 
