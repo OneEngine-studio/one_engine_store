@@ -221,3 +221,12 @@ test('release notes shown to the player are capped in length', () => {
   const updates = fs.readFileSync(path.join(root, 'electron', 'updates.cjs'), 'utf8');
   assert.ok(updates.includes("release.body.slice(0, 2000)"));
 });
+
+test('the preload exposes only the fixed channel set', () => {
+  const preload = fs.readFileSync(path.join(root, 'electron', 'preload.cjs'), 'utf8');
+  for (const ch of ['platform-request', 'payments-request', 'install-game', 'launch-game', 'update-check', 'open-external']) {
+    assert.ok(preload.includes(ch), ch);
+  }
+  const sends = [...preload.matchAll(/ipcRenderer\.send\('([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(sends.sort(), ['window-close', 'window-maximize', 'window-minimize']);
+});
