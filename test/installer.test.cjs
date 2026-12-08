@@ -53,3 +53,8 @@ test('build size caps are finite and equal', () => {
   assert.equal(MAX_UNPACKED_BYTES, 32 * 1024 ** 3);
   assert.equal(MAX_DOWNLOAD_BYTES, 32 * 1024 ** 3);
 });
+
+test('libraryRoot accepts a normal absolute folder', () => {
+  const dir = path.join(require('node:os').tmpdir(), 'oe-lib');
+  assert.equal(libraryRoot(dir), path.resolve(dir));
+});
