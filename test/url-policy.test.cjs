@@ -47,3 +47,7 @@ test('octal and hex spellings of 127.0.0.1 are local too', () => {
     assert.equal(cleanUrl(`https://${host}:8080`), '', host);
   }
 });
+
+test('cleanUrl keeps a meaningful path prefix', () => {
+  assert.equal(cleanUrl('https://api.example.com/platform'), 'https://api.example.com/platform');
+});
