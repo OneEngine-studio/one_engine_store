@@ -39,3 +39,10 @@ test('a trailing dot does not disguise a local host', () => {
   assert.ok(isLocalHost('localhost.'));
   assert.ok(isLocalHost('127.0.0.1.'));
 });
+
+test('octal and hex spellings of 127.0.0.1 are local too', () => {
+  for (const host of ['0177.0.0.1', '0x7f000001', '0127.0.0.1']) {
+    assert.ok(isLocalHost(host), host);
+    assert.equal(cleanUrl(`https://${host}:8080`), '', host);
+  }
+});
