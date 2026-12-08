@@ -295,4 +295,17 @@ describe('builds and depot', () => {
     expect([400, 403, 404]).toContain(res.statusCode);
     expect(res.statusCode).not.toBe(200);
   });
+
+  it('rejects ".." as a product or platform even though SAFE_NAME allows dots', async () => {
+    const ctx = setup();
+    // Encoded segments reach the handler and must be refused with 400.
+    for (const url of ['/v1/depot/..%2F/win64/b1.zip?token=x', '/v1/depot/railbound/..%2F/b1.zip?token=x', '/v1/depot/railbound/win64/...zip?token=x']) {
+      const res = await ctx.app.inject({ method: 'GET', url });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.code).toBe('bad_request');
+    }
+    // A plain ".." is normalized away by the router before the handler; it must never be served.
+    const plain = await ctx.app.inject({ method: 'GET', url: '/v1/depot/../win64/b1.zip?token=x' });
+    expect(plain.statusCode).not.toBe(200);
+  });
 });
