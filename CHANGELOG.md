@@ -15,7 +15,8 @@
 - More unit tests: config file shape, main-process hardening, platform/payments allowlists, Google loopback state check.
 
 ### Fixed
-- `https://localhost.` (trailing dot) can no longer pose as a public API address.
+- `https://localhost.` (trailing dot) and octal/hex loopback spellings can no longer pose as a public API address.
+- Stripe checkout opens only hosted `checkout.stripe.com/c/...` pages.
 - Launcher launch arguments are length-bounded; malformed shipped `app-config.json` is ignored safely.
 
 ## 1.2.0 (2026-11-20)
