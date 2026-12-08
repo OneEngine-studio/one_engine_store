@@ -155,3 +155,7 @@ test('a callback with the wrong state is refused', async () => {
   await assert.rejects(flow.promise, /cancelled/i);
   assert.equal(status, 400);
 });
+
+test('cancelling with no sign-in in progress is a no-op', () => {
+  google.cancel();
+});
