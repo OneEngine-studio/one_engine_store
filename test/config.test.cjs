@@ -44,3 +44,15 @@ test('a packaged build uses only the shipped https address', () => {
   assert.equal(cfg.platformApiUrl, 'https://api.example.com');
   assert.equal(cfg.gamesEnabled, true);
 });
+
+test('an unpackaged build may use the env address, still local-only by default', () => {
+  const prev = process.env.ONEENGINE_API_URL;
+  process.env.ONEENGINE_API_URL = 'https://dev.example.com';
+  try {
+    const cfg = loadWith(null, false);
+    assert.equal(cfg.platformApiUrl, 'https://dev.example.com');
+  } finally {
+    if (prev === undefined) delete process.env.ONEENGINE_API_URL;
+    else process.env.ONEENGINE_API_URL = prev;
+  }
+});
