@@ -72,10 +72,17 @@ async function rawFetch(baseUrl, route, method, body, token, extraHeaders = {}) 
   }
 }
 
+// The token comes from our own payments service over TLS, so the signature is not re-checked here;
+// the expiry is only a hint. Anything implausible (missing, past, or absurdly far ahead) falls back
+// to the short default used below.
+const MAX_TRUSTED_TOKEN_LIFETIME_MS = 24 * 60 * 60 * 1000;
+
 function jwtExpiry(token) {
   try {
     const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
-    return typeof payload.exp === 'number' ? payload.exp * 1000 : 0;
+    if (typeof payload.exp !== 'number') return 0;
+    const exp = payload.exp * 1000;
+    return exp > Date.now() + MAX_TRUSTED_TOKEN_LIFETIME_MS ? 0 : exp;
   } catch {
     return 0;
   }
@@ -150,4 +157,4 @@ function registerPaymentsIpc() {
   );
 }
 
-module.exports = { registerPaymentsIpc, findRoute, cleanBody, stripeCheckoutUrl };
+module.exports = { registerPaymentsIpc, findRoute, cleanBody, stripeCheckoutUrl, jwtExpiry };
