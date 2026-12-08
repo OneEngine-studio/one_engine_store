@@ -75,3 +75,8 @@ test('exeCandidates strips one wrapping folder and drops crash handlers', () => 
   assert.deepEqual(exeCandidates(['Build/Game.exe', 'Build/UnityCrashHandler64.exe']), ['Game.exe']);
   assert.deepEqual(exeCandidates(['Game.exe', 'Game_Data/x']), ['Game.exe']);
 });
+
+test('exeCandidates ignores a lone crash handler', () => {
+  assert.deepEqual(exeCandidates(['UnityCrashHandler64.exe']), []);
+  assert.deepEqual(exeCandidates([]), []);
+});
