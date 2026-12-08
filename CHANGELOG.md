@@ -12,6 +12,11 @@
 
 ### Tests
 - New coverage for url-policy, security origins, updates, payments expiry, installer path guards and publisher zip reading.
+- More unit tests: config file shape, main-process hardening, platform/payments allowlists, Google loopback state check.
+
+### Fixed
+- `https://localhost.` (trailing dot) can no longer pose as a public API address.
+- Launcher launch arguments are length-bounded; malformed shipped `app-config.json` is ignored safely.
 
 ## 1.2.0 (2026-11-20)
 
