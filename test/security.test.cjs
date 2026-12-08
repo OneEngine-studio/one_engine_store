@@ -25,3 +25,12 @@ test('in development both localhost and 127.0.0.1 dev servers count as the app',
   assert.ok(!isAppUrl('http://127.0.0.1:9999'));
   assert.ok(!isAppUrl('https://evil.example/'));
 });
+
+test('isTrustedSender rejects subframes and foreign urls', () => {
+  const { isTrustedSender } = require('../electron/security.cjs');
+  const frame = (parent, url) => ({ senderFrame: { parent, url } });
+  assert.ok(!isTrustedSender(frame({}, 'https://evil.example/')));
+  assert.ok(!isTrustedSender(frame({ not: 'null' }, 'http://localhost:1420')));
+  assert.ok(isTrustedSender(frame(null, 'http://127.0.0.1:1420/x')));
+  assert.ok(!isTrustedSender(null));
+});
