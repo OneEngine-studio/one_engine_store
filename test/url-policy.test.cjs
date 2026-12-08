@@ -32,3 +32,10 @@ test('cleanUrl allows a local address only when explicitly permitted (local test
   assert.equal(cleanUrl('https://localhost:8080', { allowLocal: true }), 'https://localhost:8080');
   assert.equal(cleanUrl('ftp://127.0.0.1:8080', { allowLocal: true }), '');
 });
+
+test('a trailing dot does not disguise a local host', () => {
+  assert.equal(cleanUrl('https://localhost.:8080'), '');
+  assert.equal(cleanUrl('https://127.0.0.1.:8080'), '');
+  assert.ok(isLocalHost('localhost.'));
+  assert.ok(isLocalHost('127.0.0.1.'));
+});
