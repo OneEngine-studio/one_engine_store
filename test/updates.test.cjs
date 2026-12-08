@@ -71,3 +71,9 @@ test('check falls back to cache on a non-ok GitHub answer too', async () => {
     global.fetch = realFetch;
   }
 });
+
+test('compareVersions handles suffixes and short versions', () => {
+  assert.equal(compareVersions('1.0.0-beta', '1.0.0'), 0);
+  assert.equal(compareVersions('1', '1.0.1'), -1);
+  assert.equal(compareVersions('v2.0.0', '2.0.0'), 0);
+});
