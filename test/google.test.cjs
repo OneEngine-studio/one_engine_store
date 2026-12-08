@@ -136,3 +136,10 @@ test('a browser that keeps its connection open and asks again after sign-in cann
     process.off('uncaughtException', onUncaught);
   }
 });
+
+test('the loopback reply page escapes its text', () => {
+  const html = google.page('<script>alert(1)</script>', 'a & b');
+  assert.ok(!html.includes('<script>alert(1)</script>'));
+  assert.ok(html.includes('&lt;script&gt;'));
+  assert.ok(html.includes('a &amp; b'));
+});
