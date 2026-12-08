@@ -43,3 +43,8 @@ test('games routes exist only when games are enabled', () => {
   assert.equal(findRoute('GET', '/v1/products/railbound/builds/latest?platform=linux', true), undefined);
   assert.ok(findRoute('POST', '/v1/launch-tickets', true));
 });
+
+test('route ids are bounded at 64 characters', () => {
+  assert.ok(findRoute('GET', `/v1/catalog/${'a'.repeat(64)}`, false));
+  assert.equal(findRoute('GET', `/v1/catalog/${'a'.repeat(65)}`, false), undefined);
+});
