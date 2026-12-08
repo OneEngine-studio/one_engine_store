@@ -1,0 +1,32 @@
+// The address policy shared by the build script and the main process. Run with "npm test".
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { cleanUrl, isLocalHost } = require('../electron/url-policy.cjs');
+
+test('isLocalHost covers the usual local names', () => {
+  for (const host of ['localhost', '127.0.0.1', '127.1.2.3', '::1', '[::1]', '0.0.0.0']) {
+    assert.ok(isLocalHost(host), host);
+  }
+  for (const host of ['example.com', '127.0.0.1.evil.example', 'localhost.evil.example', '8.8.8.8']) {
+    assert.ok(!isLocalHost(host), host);
+  }
+});
+
+test('cleanUrl keeps a public https origin and strips trailing slashes from the path', () => {
+  assert.equal(cleanUrl('https://api.example.com/'), 'https://api.example.com');
+  assert.equal(cleanUrl('https://api.example.com/v1///'), 'https://api.example.com/v1');
+  assert.equal(cleanUrl('  https://api.example.com  '), 'https://api.example.com');
+});
+
+test('cleanUrl refuses anything that is not public https', () => {
+  for (const bad of ['', '   ', 'http://api.example.com', 'ftp://api.example.com', 'https://user:pass@api.example.com', 'not a url', 'https://localhost:8080', 'https://127.0.0.1:8080', 'https://0.0.0.0']) {
+    assert.equal(cleanUrl(bad), '', bad);
+  }
+});
+
+test('cleanUrl allows a local address only when explicitly permitted (local test builds)', () => {
+  assert.equal(cleanUrl('http://127.0.0.1:8080', { allowLocal: true }), 'http://127.0.0.1:8080');
+  assert.equal(cleanUrl('http://127.0.0.1:8080'), '');
+  assert.equal(cleanUrl('https://localhost:8080', { allowLocal: true }), '');
+});
