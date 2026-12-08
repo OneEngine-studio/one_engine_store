@@ -40,6 +40,7 @@ cd services/platform-api && npm test   # Platform API tests (vitest)
 - Installers are currently unsigned; add a code signing certificate before a public release.
 - Game builds are capped at 32 GiB (zip and unpacked) and integrity is checked by checksum, size and file count.
 - Update checks fall back to the last cached release info when GitHub is unreachable.
+- Loopback addresses with trailing dots or octal/hex spellings are still treated as local.
 
 ## Architecture notes
 
