@@ -306,6 +306,10 @@ export function buildServer({ cfg, db, tickets, verify, mailer, now = Date.now, 
     if (!SAFE_NAME.test(productId) || !SAFE_NAME.test(platform) || !/^[A-Za-z0-9._-]{1,128}\.zip$/.test(file)) {
       return fail(reply, 400, 'bad_request', 'Invalid path.');
     }
+    // SAFE_NAME allows dots, so ".." passes it; refuse any traversal segment explicitly.
+    if (productId.includes('..') || platform.includes('..') || file.includes('..')) {
+      return fail(reply, 400, 'bad_request', 'Invalid path.');
+    }
     if (!downloadTokenValid(token, productId)) return fail(reply, 403, 'token_invalid', 'Download link is invalid or expired.');
 
     const buildId = file.slice(0, -4);
