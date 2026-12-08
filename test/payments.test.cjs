@@ -42,3 +42,13 @@ test('jwtExpiry trusts a near-future exp and rejects implausible ones', () => {
   const far = Math.floor(Date.now() / 1000) + 365 * 24 * 3600;
   assert.equal(jwtExpiry(tokenWithExp(far)), 0);
 });
+
+test('payments route allowlist rejects lookalikes and non-listed verbs', () => {
+  const { findRoute, cleanBody } = require('../electron/payments.cjs');
+  assert.ok(findRoute('GET', '/api/v1/coin-bundles'));
+  assert.equal(findRoute('POST', '/api/v1/coin-bundles'), undefined);
+  assert.equal(findRoute('GET', '/api/v1/wallet/me/extra'), undefined);
+  assert.equal(findRoute('GET', '/api/v1/admin'), undefined);
+  assert.equal(cleanBody('/api/v1/shop/purchases', { itemSku: 'x'.repeat(65) }), null);
+  assert.deepEqual(cleanBody('/api/v1/shop/purchases', { itemSku: 'ok_1' }), { itemSku: 'ok_1' });
+});
