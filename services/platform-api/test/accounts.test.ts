@@ -464,3 +464,17 @@ describe('production config', () => {
     expect(res.statusCode).toBe(404);
   });
 });
+
+describe('login hardening', () => {
+  it('rejects a wrong password with a generic message', async () => {
+    const ctx = setup();
+    await register(ctx, 'player@example.com');
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: '/v1/auth/login',
+      payload: { email: 'player@example.com', password: 'wrong-password-1' },
+    });
+    expect(res.statusCode).toBe(401);
+    expect(res.json().error.code).toBe('invalid_credentials');
+  });
+});
