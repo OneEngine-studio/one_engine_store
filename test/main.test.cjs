@@ -29,3 +29,8 @@ test('a second instance just focuses the first window', () => {
   assert.ok(main.includes('requestSingleInstanceLock'));
   assert.ok(main.includes("app.on('second-instance'"));
 });
+
+test('devtools are disabled in packaged builds', () => {
+  assert.ok(main.includes('devTools: !app.isPackaged'));
+  assert.ok(main.includes('webviewTag: false'));
+});
