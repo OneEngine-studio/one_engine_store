@@ -371,7 +371,12 @@ function launch({ libraryDir, gameId, ticket, playerName, userId }) {
   if (!record) return { success: false, message: 'The game is not installed. Install it first.' };
 
   // The ticket is single use and expires in 60 s, so it is safe on a command line.
-  const args = [`--oe-ticket=${ticket}`, `--oe-user=${userId || ''}`, `--oe-name=${playerName || ''}`];
+  // The name and user id come from the service; keep the argv short and bounded.
+  const args = [
+    `--oe-ticket=${ticket}`,
+    `--oe-user=${String(userId || '').slice(0, 64)}`,
+    `--oe-name=${String(playerName || '').slice(0, 64)}`,
+  ];
   const child = spawn(record.executablePath, args, { cwd: path.dirname(record.executablePath), detached: false });
   running.set(gameId, child);
 
