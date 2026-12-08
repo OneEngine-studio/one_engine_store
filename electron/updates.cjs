@@ -52,7 +52,8 @@ async function check(force = false) {
       headers: { accept: 'application/vnd.github+json', 'user-agent': `OneEngine-Store/${current}` },
       signal: ctrl.signal,
     });
-    const result = res.ok ? summarize(await res.json(), current) : { available: false, current };
+    // A non-ok answer (rate limited, 404) also falls back to the last good one when we have it.
+    const result = res.ok ? summarize(await res.json(), current) : cached ? cached.result : { available: false, current };
     cached = { at: Date.now(), result };
     return result;
   } catch {
