@@ -10,7 +10,8 @@ const { cleanUrl } = require('./url-policy.cjs');
 
 function readShipped() {
   try {
-    return JSON.parse(fs.readFileSync(path.join(__dirname, 'app-config.json'), 'utf8'));
+    const parsed = JSON.parse(fs.readFileSync(path.join(__dirname, 'app-config.json'), 'utf8'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }
