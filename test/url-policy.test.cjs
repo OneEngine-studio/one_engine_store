@@ -28,5 +28,7 @@ test('cleanUrl refuses anything that is not public https', () => {
 test('cleanUrl allows a local address only when explicitly permitted (local test builds)', () => {
   assert.equal(cleanUrl('http://127.0.0.1:8080', { allowLocal: true }), 'http://127.0.0.1:8080');
   assert.equal(cleanUrl('http://127.0.0.1:8080'), '');
-  assert.equal(cleanUrl('https://localhost:8080', { allowLocal: true }), '');
+  // A local host over https is fine too once local builds are allowed.
+  assert.equal(cleanUrl('https://localhost:8080', { allowLocal: true }), 'https://localhost:8080');
+  assert.equal(cleanUrl('ftp://127.0.0.1:8080', { allowLocal: true }), '');
 });
