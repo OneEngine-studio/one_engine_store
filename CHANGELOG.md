@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Depot route now refuses `..` path segments explicitly (the name pattern alone allowed dots).
+- Update check falls back to the last cached result when GitHub is unreachable, and ignores release tags without a numeric version.
+- Dev server is recognised on both `localhost` and `127.0.0.1`.
+- Google loopback sign-in page HTML-escapes its text.
+- Payments token expiry hint distrusts implausible `exp` values.
+- Installer: download and unpacked build sizes capped at 32 GiB; install records the file count and verification checks size plus file count.
+
+### Tests
+- New coverage for url-policy, security origins, updates, payments expiry, installer path guards and publisher zip reading.
+- More unit tests: config file shape, main-process hardening, platform/payments allowlists, Google loopback state check.
+
+### Fixed
+- `https://localhost.` (trailing dot) and octal/hex loopback spellings can no longer pose as a public API address.
+- Stripe checkout opens only hosted `checkout.stripe.com/c/...` pages.
+- Launcher launch arguments are length-bounded; malformed shipped `app-config.json` is ignored safely.
+
 ## 1.2.0 (2026-11-20)
 
 ### Added

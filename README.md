@@ -28,6 +28,7 @@ The dev app reads its service address from `electron/app-config.json` (not commi
 npm run typecheck
 npm test
 npm run build
+cd services/platform-api && npm test   # Platform API tests (vitest)
 ```
 
 ## Build Windows Installer (.exe)
@@ -39,6 +40,15 @@ $env:PLATFORM_API_URL = 'https://api.yourdomain.com'; $env:ENABLE_GAMES = 'true'
 # Local test installer (do not publish):
 $env:ALLOW_LOCAL_BUILD = '1'; $env:ENABLE_GAMES = 'true'; npm run dist
 ```
+
+## Release safety notes
+
+- `npm run dist` refuses to write a config without a public `https://` Platform API address; a localhost
+  installer is only possible with `ALLOW_LOCAL_BUILD=1` and must never be published (see `docs/releasing.md`).
+- Installers are currently unsigned; add a code signing certificate before a public release.
+- Game builds are capped at 32 GiB (zip and unpacked) and integrity is checked by checksum, size and file count.
+- Update checks fall back to the last cached release info when GitHub is unreachable.
+- Loopback addresses with trailing dots or octal/hex spellings are still treated as local.
 
 ## Architecture notes
 

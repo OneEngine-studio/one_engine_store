@@ -234,3 +234,25 @@ test('development game arguments: tokens only, and never in a packaged launcher'
   process.env.ONEENGINE_GAME_ARGS = '-test-nakama http://127.0.0.1:17350';
   assert.deepEqual(get().devGameArgs, []);
 });
+
+test('the installer caps build sizes and verifies size plus file count', () => {
+  const installer = fs.readFileSync(path.join(root, 'electron', 'installer.cjs'), 'utf8');
+  assert.ok(installer.includes('MAX_UNPACKED_BYTES = 32 * 1024 ** 3'));
+  assert.ok(installer.includes('MAX_DOWNLOAD_BYTES = 32 * 1024 ** 3'));
+  assert.ok(installer.includes('fileCount'), 'install.json should record the file count');
+  assert.ok(installer.includes('countFiles(currentDir) !== record.fileCount'), 'verify should check the file count');
+});
+
+test('release notes shown to the player are capped in length', () => {
+  const updates = fs.readFileSync(path.join(root, 'electron', 'updates.cjs'), 'utf8');
+  assert.ok(updates.includes("release.body.slice(0, 2000)"));
+});
+
+test('the preload exposes only the fixed channel set', () => {
+  const preload = fs.readFileSync(path.join(root, 'electron', 'preload.cjs'), 'utf8');
+  for (const ch of ['platform-request', 'payments-request', 'install-game', 'launch-game', 'update-check', 'open-external']) {
+    assert.ok(preload.includes(ch), ch);
+  }
+  const sends = [...preload.matchAll(/ipcRenderer\.send\('([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(sends.sort(), ['window-close', 'window-maximize', 'window-minimize']);
+});

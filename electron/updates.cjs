@@ -26,6 +26,8 @@ function compareVersions(a, b) {
 function summarize(release, current) {
   if (!release || typeof release.tag_name !== 'string' || release.draft || release.prerelease) return { available: false, current };
   const latest = release.tag_name.replace(/^v/i, '');
+  // A tag like "nightly" carries no version; never offer it as an update.
+  if (!/\d/.test(latest)) return { available: false, current };
   const installer = (release.assets || []).find((a) => /\.exe$/i.test(a.name || ''));
   const downloadUrl = installer && String(installer.browser_download_url || '').startsWith(ALLOWED_PREFIX) ? installer.browser_download_url : '';
   const pageUrl = String(release.html_url || '').startsWith(ALLOWED_PREFIX) ? release.html_url : '';
@@ -50,10 +52,13 @@ async function check(force = false) {
       headers: { accept: 'application/vnd.github+json', 'user-agent': `OneEngine-Store/${current}` },
       signal: ctrl.signal,
     });
-    const result = res.ok ? summarize(await res.json(), current) : { available: false, current };
+    // A non-ok answer (rate limited, 404) also falls back to the last good one when we have it.
+    const result = res.ok ? summarize(await res.json(), current) : cached ? cached.result : { available: false, current };
     cached = { at: Date.now(), result };
     return result;
   } catch {
+    // Offline or GitHub down: a recent answer is better than none.
+    if (cached) return cached.result;
     return { available: false, current, offline: true };
   } finally {
     clearTimeout(timer);
@@ -72,4 +77,4 @@ function registerUpdateIpc() {
   });
 }
 
-module.exports = { registerUpdateIpc, compareVersions, summarize };
+module.exports = { registerUpdateIpc, compareVersions, summarize, check };

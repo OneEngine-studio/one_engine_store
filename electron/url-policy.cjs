@@ -1,5 +1,8 @@
 // Which Platform API addresses an installation may use. No electron imports, so build scripts can share it.
-const isLocalHost = (host) => /^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?|0\.0\.0\.0)$/i.test(host);
+// A trailing dot ("localhost.") still resolves to the loopback, so strip it before matching.
+// Octal/hex spellings of 127.0.0.1 (0177.0.0.1, 0x7f000001) resolve to the loopback too.
+const isLocalHost = (host) =>
+  /^(localhost|127\.\d+\.\d+\.\d+|0*(127|177)\.\d+\.\d+\.\d+|0x7f[0-9a-f]+|\[?::1\]?|0\.0\.0\.0)$/i.test(String(host).replace(/\.$/, ''));
 
 /** Returns an origin (plus optional path) for an acceptable address, or '' when it is not acceptable. */
 function cleanUrl(value, { allowLocal = false, allowInsecureHttp = false } = {}) {

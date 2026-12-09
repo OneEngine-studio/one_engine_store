@@ -66,7 +66,9 @@ async function rawFetch(baseUrl, route, method, body, token) {
 function stripeCheckoutUrl(value) {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && url.hostname === 'checkout.stripe.com' && !url.username && !url.password ? url.href : '';
+    return url.protocol === 'https:' && url.hostname === 'checkout.stripe.com' && url.pathname.startsWith('/c/') && !url.username && !url.password
+      ? url.href
+      : '';
   } catch {
     return '';
   }

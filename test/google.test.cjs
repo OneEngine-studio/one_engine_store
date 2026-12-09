@@ -136,3 +136,26 @@ test('a browser that keeps its connection open and asks again after sign-in cann
     process.off('uncaughtException', onUncaught);
   }
 });
+
+test('the loopback reply page escapes its text', () => {
+  const html = google.page('<script>alert(1)</script>', 'a & b');
+  assert.ok(!html.includes('<script>alert(1)</script>'));
+  assert.ok(html.includes('&lt;script&gt;'));
+  assert.ok(html.includes('a &amp; b'));
+});
+
+test('a callback with the wrong state is refused', async () => {
+  let status;
+  const flow = run(async ({ params }) => {
+    const res = await get(`${params.get('redirect_uri')}?code=abc&state=wrong-state`);
+    status = res.status;
+  });
+  await new Promise((r) => setTimeout(r, 300));
+  google.cancel();
+  await assert.rejects(flow.promise, /cancelled/i);
+  assert.equal(status, 400);
+});
+
+test('cancelling with no sign-in in progress is a no-op', () => {
+  google.cancel();
+});
