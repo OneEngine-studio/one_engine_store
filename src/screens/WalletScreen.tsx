@@ -7,7 +7,6 @@ import {
   CoinBundle,
   PaymentOrderInfo,
   PaymentsError,
-  Wallet,
   formatMoney,
   paymentsApi,
 } from '../lib/paymentsApi';
@@ -32,7 +31,6 @@ export const WalletScreen: React.FC = () => {
   const signedIn = isAuthenticated && !!currentUser.id;
 
   const [bundles, setBundles] = useState<CoinBundle[]>([]);
-  const [wallet, setWallet] = useState<Wallet | null>(null);
   const [orders, setOrders] = useState<PaymentOrderInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -43,8 +41,7 @@ export const WalletScreen: React.FC = () => {
   soundOn.current = settings.enableTactileAudio;
 
   const loadAccount = useCallback(async () => {
-    const [w, o] = await Promise.all([paymentsApi.wallet(), paymentsApi.orders()]);
-    setWallet(w);
+    const o = await paymentsApi.orders();
     setOrders(o.slice(0, 6));
   }, []);
 
@@ -58,10 +55,7 @@ export const WalletScreen: React.FC = () => {
         const list = await paymentsApi.bundles();
         if (active) setBundles([...list].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)));
         if (signedIn) await loadAccount();
-        else if (active) {
-          setWallet(null);
-          setOrders([]);
-        }
+        else if (active) setOrders([]);
       } catch (e) {
         if (active) setError(e instanceof PaymentsError ? e.message : 'Payments are not available right now.');
       } finally {
@@ -84,7 +78,7 @@ export const WalletScreen: React.FC = () => {
         if (stopped) return;
         if (order.status === 'COMPLETED') {
           setWaitingFor(null);
-          setNotice(`${order.coinsToCredit.toLocaleString()} coins added to your wallet.`);
+          setNotice(`Payment confirmed: ${order.coinsToCredit.toLocaleString()} coins are on their way to your Railbound account. They appear in the game's lobby and store.`);
           playUiSound('purchase', soundOn.current);
           void loadAccount().catch(() => undefined);
           return;
@@ -136,11 +130,11 @@ export const WalletScreen: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-5xl text-cream">Coins</h1>
-          <p className="text-xs text-slate-400 mt-1">Top up with a card in Stripe's secure checkout. Coins are added once the payment is confirmed.</p>
+          <p className="text-xs text-slate-400 mt-1">Railbound coins, paid by card in Stripe's secure checkout. Spend them on operators in the game's store.</p>
         </div>
         <div className="rounded-[22px] bg-bg-card border border-white/[0.06] px-6 py-4 min-w-[200px]">
-          <span className="text-xs text-slate-400 block">Your balance</span>
-          <span className="font-display text-3xl text-cream tabular-nums">{wallet ? wallet.realCoins.toLocaleString() : signedIn ? '…' : '—'}</span>
+          <span className="text-xs text-slate-400 block">Delivered to</span>
+          <span className="font-display text-3xl text-cream">Railbound</span>
         </div>
       </div>
 

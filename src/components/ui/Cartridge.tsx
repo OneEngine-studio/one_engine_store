@@ -44,7 +44,7 @@ export const Cartridge: React.FC<CartridgeProps> = ({
         style={{ aspectRatio: '4 / 5' }}
       >
         {/* keyboard + screen-reader entry point */}
-        <button onClick={onOpen} aria-label={`Open ${game.title}`} className="absolute inset-0 z-10 cursor-default" />
+        <button type="button" onClick={onOpen} aria-label={`Open ${game.title}`} className="absolute inset-0 z-10 cursor-pointer" />
 
         {game.coverImage ? (
           <img
@@ -59,6 +59,13 @@ export const Cartridge: React.FC<CartridgeProps> = ({
           </div>
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-[#1B2028] via-[#1B2028]/20 to-transparent pointer-events-none" />
+
+        {/* discount badge */}
+        {game.discountPercent && !game.installed ? (
+          <span className="absolute top-2.5 left-2.5 z-10 rounded-full bg-amber px-2 py-0.5 text-xs font-bold text-on-accent tabular-nums pointer-events-none">
+            -{game.discountPercent}%
+          </span>
+        ) : null}
 
         {/* state */}
         {(running || game.installed) && (
@@ -76,14 +83,15 @@ export const Cartridge: React.FC<CartridgeProps> = ({
 
         {!actionsDisabled && (
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               if (action === 'play') onPlay?.();
               else if (action === 'stop') onStop?.();
               else onInstall?.();
             }}
-            className={`absolute z-20 left-3 right-3 bottom-3 h-9 rounded-full flex items-center justify-center gap-1.5 text-xs font-semibold cursor-default opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0 transition-[opacity,transform,background-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] ${
-              action === 'stop' ? 'bg-danger text-on-accent hover:bg-danger/90' : 'bg-accent text-on-accent hover:bg-accent-hover shadow-glow'
+            className={`absolute z-20 left-3 right-3 bottom-3 h-9 rounded-full flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0 transition-[opacity,transform,background-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] ${
+              action === 'stop' ? 'bg-danger text-white hover:bg-danger/90' : 'bg-accent text-on-accent hover:bg-accent-hover shadow-glow'
             }`}
           >
             {action === 'play' && <Play className="w-3.5 h-3.5 fill-current" />}

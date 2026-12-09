@@ -40,6 +40,9 @@ export interface PlatformProduct {
   developer: string | null;
   tags: string[];
   price: PlatformPrice | null;
+  coverUrl?: string;
+  heroUrl?: string;
+  releaseDate?: string;
 }
 
 export interface PlatformUser {
@@ -49,6 +52,10 @@ export interface PlatformUser {
   emailVerified: boolean;
   /** False for an account made with Google that has not added a password yet. */
   hasPassword?: boolean;
+  /** Verified HTTPS profile avatar URL (e.g. from Google Sign-In). */
+  avatarUrl?: string;
+  /** Linked Nakama user ID when signed in with Google through Nakama. */
+  nakamaUserId?: string;
 }
 
 export interface PlatformBuild {
@@ -319,15 +326,27 @@ class PlatformApi {
     await this.call('/v1/auth/forgot-password', { method: 'POST', body: { email } });
   }
 
+  /** Reports whether desktop Google sign-in is configured and whether it routes through Nakama. */
+  async googleProvider(): Promise<{ available: boolean; viaNakama: boolean }> {
+    if (typeof window === 'undefined' || !window.electronAPI?.platform.googleSignIn) {
+      return { available: false, viaNakama: false };
+    }
+    try {
+      const out = await this.call<{ google?: { clientId?: string; viaNakama?: boolean } | null }>('/v1/auth/providers', {
+        timeoutMs: 6000,
+      });
+      return {
+        available: !!out.google?.clientId,
+        viaNakama: !!out.google?.viaNakama,
+      };
+    } catch {
+      return { available: false, viaNakama: false };
+    }
+  }
+
   /** True when this is the desktop app and the service has Google sign-in set up. */
   async googleAvailable(): Promise<boolean> {
-    if (typeof window === 'undefined' || !window.electronAPI?.platform.googleSignIn) return false;
-    try {
-      const out = await this.call<{ google?: { clientId?: string } | null }>('/v1/auth/providers', { timeoutMs: 6000 });
-      return !!out.google?.clientId;
-    } catch {
-      return false;
-    }
+    return (await this.googleProvider()).available;
   }
 
   /** Opens Google in the system browser; resolves once the player is signed in to a OneEngine account. */

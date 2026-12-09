@@ -5,11 +5,12 @@ import { buildServer } from '../src/server.js';
 import { makeMailer, type Mailer } from '../src/mailer.js';
 import { legacyScryptHash, needsRehash } from '../src/passwords.js';
 import type { GoogleExchange, GoogleIdentity } from '../src/google.js';
+import type { NakamaGoogleAuth } from '../src/nakama.js';
 
 const env = { PASSWORD_COST: '1024', REQUIRE_EMAIL_VERIFICATION: 'true', LOG_LEVEL: 'silent' };
 const GOOD = 'correct horse battery';
 
-function setup(extra: Record<string, string> = {}, googleExchange?: GoogleExchange) {
+function setup(extra: Record<string, string> = {}, googleExchange?: GoogleExchange, nakamaGoogleAuth?: NakamaGoogleAuth) {
   let clock = 1_800_000_000_000;
   const now = () => clock;
   const sent: { to: string; subject: string; text: string }[] = [];
@@ -19,7 +20,7 @@ function setup(extra: Record<string, string> = {}, googleExchange?: GoogleExchan
     },
   };
   const db = openDb(':memory:');
-  const app = buildServer({ cfg: loadConfig({ ...env, ...extra }), db, mailer, now, googleExchange });
+  const app = buildServer({ cfg: loadConfig({ ...env, ...extra }), db, mailer, now, googleExchange, nakamaGoogleAuth });
   const lastCode = () => /\b(\d{6})\b/.exec(sent[sent.length - 1]?.text ?? '')?.[1] ?? '';
   const advance = (ms: number) => {
     clock += ms;
@@ -294,6 +295,85 @@ describe('Google sign-in', () => {
     };
     expect(() => loadConfig({ ...prod, GOOGLE_CLIENT_ID: 'x' })).toThrow(/GOOGLE_CLIENT/);
     expect(() => loadConfig({ ...prod, GOOGLE_CLIENT_ID: 'x', GOOGLE_CLIENT_SECRET: 'y' })).not.toThrow();
+    expect(() => loadConfig({ ...prod, NAKAMA_URL: 'https://restapinakama.kushanherath.me' })).toThrow(/NAKAMA_URL/);
+    expect(() =>
+      loadConfig({ ...prod, NAKAMA_URL: 'https://restapinakama.kushanherath.me', NAKAMA_SERVER_KEY: 'defaultkey' })
+    ).not.toThrow();
+  });
+
+  it('routes Google sign-in through Nakama when NAKAMA_URL and NAKAMA_SERVER_KEY are configured', async () => {
+    const nakamaEnv = {
+      ...google,
+      NAKAMA_URL: 'https://restapinakama.kushanherath.me',
+      NAKAMA_SERVER_KEY: 'defaultkey',
+    };
+    let receivedIdToken = '';
+    const ctx = setup(
+      nakamaEnv,
+      async () =>
+        identity({
+          idToken: 'google-id-token-xyz',
+          picture: 'https://lh3.googleusercontent.com/avatar.png',
+        }),
+      async (idToken) => {
+        receivedIdToken = idToken;
+        return {
+          userId: 'nk-user-42',
+          username: 'rail_commander',
+          displayName: 'Rail Commander',
+          avatarUrl: 'https://cdn.example.com/nk-avatar.png',
+          created: true,
+        };
+      }
+    );
+
+    const providers = await ctx.app.inject({ method: 'GET', url: '/v1/auth/providers' });
+    expect(providers.json()).toEqual({ google: { clientId: google.GOOGLE_CLIENT_ID, viaNakama: true } });
+
+    const res = await signIn(ctx);
+    expect(res.statusCode).toBe(200);
+    expect(receivedIdToken).toBe('google-id-token-xyz');
+    expect(res.json().user).toMatchObject({
+      email: 'gamer@gmail.com',
+      displayName: 'Rail Commander',
+      emailVerified: true,
+      nakamaUserId: 'nk-user-42',
+      avatarUrl: 'https://cdn.example.com/nk-avatar.png',
+    });
+
+    const linked = ctx.db
+      .prepare("SELECT subject FROM identities WHERE provider = 'nakama' AND user_id = ?")
+      .get(res.json().user.userId) as { subject: string } | undefined;
+    expect(linked?.subject).toBe('nk-user-42');
+
+    const me = await ctx.app.inject({
+      method: 'GET',
+      url: '/v1/me',
+      headers: { authorization: `Bearer ${res.json().accessToken}` },
+    });
+    expect(me.statusCode).toBe(200);
+    expect(me.json()).toMatchObject({
+      nakamaUserId: 'nk-user-42',
+      avatarUrl: 'https://cdn.example.com/nk-avatar.png',
+    });
+  });
+
+  it('rejects Google sign-in with nakama_google_failed when Nakama declines the token', async () => {
+    const nakamaEnv = {
+      ...google,
+      NAKAMA_URL: 'https://restapinakama.kushanherath.me',
+      NAKAMA_SERVER_KEY: 'defaultkey',
+    };
+    const ctx = setup(
+      nakamaEnv,
+      async () => identity({ idToken: 'google-id-token-bad' }),
+      async () => {
+        throw new Error('Nakama rejected Google sign-in (401)');
+      }
+    );
+    const res = await signIn(ctx);
+    expect(res.statusCode).toBe(401);
+    expect(res.json().error.code).toBe('nakama_google_failed');
   });
 });
 

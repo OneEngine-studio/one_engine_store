@@ -10,9 +10,12 @@ import { makeVerifier, signAccessToken, type AuthUser, type TokenVerifier } from
 import { accountValidationError, displayNameSchema, registerAccountRoutes } from './accounts.js';
 import { makeMailer, type Mailer } from './mailer.js';
 import type { GoogleExchange } from './google.js';
+import type { NakamaGoogleAuth } from './nakama.js';
 import { RateLimiter, TicketStore } from './tickets.js';
 import { registerPublisherRoutes } from './publisher.js';
 import { registerGameServiceRoutes } from './gameservices.js';
+import { registerPaymentRoutes } from './payments.js';
+import { registerAdminRoutes } from './admin.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -29,6 +32,9 @@ interface Deps {
   mailer?: Mailer;
   now?: () => number;
   googleExchange?: GoogleExchange;
+  nakamaGoogleAuth?: NakamaGoogleAuth;
+  /** Stripe's API (tests replace it). */
+  stripeFetch?: typeof fetch;
 }
 
 type ProductRow = {
@@ -39,6 +45,9 @@ type ProductRow = {
   developer: string | null;
   tags: string;
   visibility: string;
+  cover_url?: string | null;
+  hero_url?: string | null;
+  release_date?: string | null;
 };
 type PriceRow = { amount_minor: number; discount_percent: number; currency: string };
 
@@ -51,7 +60,7 @@ const safeEqual = (a: string, b: string) => {
   return timingSafeEqual(ha, hb);
 };
 
-export function buildServer({ cfg, db, tickets, verify, mailer, now = Date.now, googleExchange }: Deps) {
+export function buildServer({ cfg, db, tickets, verify, mailer, now = Date.now, googleExchange, nakamaGoogleAuth, stripeFetch }: Deps) {
   const app = Fastify({
     logger: { level: cfg.logLevel, redact: ['req.headers.authorization'] },
     trustProxy: cfg.production,
@@ -92,6 +101,9 @@ export function buildServer({ cfg, db, tickets, verify, mailer, now = Date.now, 
     developer: r.developer,
     tags: JSON.parse(r.tags) as string[],
     price: priceView(getPrice(r.product_id, currency)),
+    ...(r.cover_url ? { coverUrl: r.cover_url } : {}),
+    ...(r.hero_url ? { heroUrl: r.hero_url } : {}),
+    ...(r.release_date ? { releaseDate: r.release_date } : {}),
   });
 
   const isFree = (productId: string) => {
@@ -188,9 +200,16 @@ export function buildServer({ cfg, db, tickets, verify, mailer, now = Date.now, 
 
   // ---------- signed-in ----------
   app.get('/v1/me', { preHandler: requireUser }, async (req) => {
-    const row = db.prepare('SELECT user_id, email, email_verified, display_name FROM accounts WHERE user_id = ?').get(
-      req.user!.sub
-    ) as { user_id: string; email: string; email_verified: number; display_name: string };
+    const row = db
+      .prepare('SELECT user_id, email, email_verified, display_name, avatar_url, nakama_user_id FROM accounts WHERE user_id = ?')
+      .get(req.user!.sub) as {
+      user_id: string;
+      email: string;
+      email_verified: number;
+      display_name: string;
+      avatar_url?: string | null;
+      nakama_user_id?: string | null;
+    };
     const hasPassword = !!db.prepare('SELECT 1 FROM credentials WHERE user_id = ?').get(req.user!.sub);
     return {
       userId: row.user_id,
@@ -198,6 +217,8 @@ export function buildServer({ cfg, db, tickets, verify, mailer, now = Date.now, 
       emailVerified: !!row.email_verified,
       displayName: row.display_name,
       hasPassword,
+      ...(row.avatar_url ? { avatarUrl: row.avatar_url } : {}),
+      ...(row.nakama_user_id ? { nakamaUserId: row.nakama_user_id } : {}),
     };
   });
 
@@ -207,10 +228,24 @@ export function buildServer({ cfg, db, tickets, verify, mailer, now = Date.now, 
       return fail(reply, 400, 'bad_request', parsed.error.issues[0]?.message || 'Enter a display name of 2 to 32 characters.');
     }
     db.prepare('UPDATE accounts SET display_name = ? WHERE user_id = ?').run(parsed.data.displayName, req.user!.sub);
-    const row = db.prepare('SELECT user_id, email, email_verified, display_name FROM accounts WHERE user_id = ?').get(
-      req.user!.sub
-    ) as { user_id: string; email: string; email_verified: number; display_name: string };
-    return { userId: row.user_id, email: row.email, emailVerified: !!row.email_verified, displayName: row.display_name };
+    const row = db
+      .prepare('SELECT user_id, email, email_verified, display_name, avatar_url, nakama_user_id FROM accounts WHERE user_id = ?')
+      .get(req.user!.sub) as {
+      user_id: string;
+      email: string;
+      email_verified: number;
+      display_name: string;
+      avatar_url?: string | null;
+      nakama_user_id?: string | null;
+    };
+    return {
+      userId: row.user_id,
+      email: row.email,
+      emailVerified: !!row.email_verified,
+      displayName: row.display_name,
+      ...(row.avatar_url ? { avatarUrl: row.avatar_url } : {}),
+      ...(row.nakama_user_id ? { nakamaUserId: row.nakama_user_id } : {}),
+    };
   });
 
   app.get('/v1/library', { preHandler: requireUser }, async (req) => {
@@ -396,16 +431,26 @@ export function buildServer({ cfg, db, tickets, verify, mailer, now = Date.now, 
     );
     // Re-check at redemption time: a refund or ban between issue and redeem must win.
     const entitled = hasEntitlement(payload.userId, payload.productId);
-    const account = db.prepare('SELECT status, email_verified FROM accounts WHERE user_id = ?').get(payload.userId) as
-      | { status: string; email_verified: number }
+    const account = db
+      .prepare('SELECT status, email_verified, nakama_user_id FROM accounts WHERE user_id = ?')
+      .get(payload.userId) as
+      | { status: string; email_verified: number; nakama_user_id?: string | null }
       | undefined;
     if (!entitled || !account || account.status !== 'active') return fail(reply, 403, 'not_entitled', 'Access has been revoked.');
     if (cfg.requireVerifiedEmail && !account.email_verified) return fail(reply, 403, 'email_not_verified', 'Email not confirmed.');
-    return { userId: payload.userId, displayName: payload.displayName, productId: payload.productId, entitled: true };
+    return {
+      userId: payload.userId,
+      displayName: payload.displayName,
+      productId: payload.productId,
+      entitled: true,
+      ...(account.nakama_user_id ? { nakamaUserId: account.nakama_user_id } : {}),
+    };
   });
 
   registerPublisherRoutes(app, { cfg, db, requireUser, requireVerified });
   registerGameServiceRoutes(app, { cfg, db, now, requireUser });
+  registerPaymentRoutes(app, { cfg, db, now, requireUser, stripeFetch });
+  registerAdminRoutes(app, { cfg, db, now });
 
   registerAccountRoutes(app, {
     cfg,
@@ -414,6 +459,7 @@ export function buildServer({ cfg, db, tickets, verify, mailer, now = Date.now, 
     now,
     requireUser,
     googleExchange,
+    nakamaGoogleAuth,
   });
 
   return app;

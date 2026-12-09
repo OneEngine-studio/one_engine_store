@@ -8,7 +8,7 @@
 //   <library>/<gameId>/current/...      the unpacked game
 //   <library>/<gameId>/install.json     what is installed (version, executable, size)
 //   <library>/.downloads/<gameId>__<buildId>.zip  partial or finished download, removed after install
-const { ipcMain } = require('electron');
+const { app, ipcMain, dialog, BrowserWindow, shell } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
@@ -85,19 +85,26 @@ function readInstall(root, gameId) {
   }
 }
 
-function freeBytes(dir) {
+function diskStats(dir) {
   let probe = dir;
   while (!fs.existsSync(probe)) {
     const parent = path.dirname(probe);
-    if (parent === probe) return Infinity;
+    if (parent === probe) return { freeBytes: Infinity, totalBytes: 0 };
     probe = parent;
   }
   try {
     const stat = fs.statfsSync(probe);
-    return stat.bavail * stat.bsize;
+    return {
+      freeBytes: stat.bavail * stat.bsize,
+      totalBytes: stat.blocks * stat.bsize,
+    };
   } catch {
-    return Infinity;
+    return { freeBytes: Infinity, totalBytes: 0 };
   }
+}
+
+function freeBytes(dir) {
+  return diskStats(dir).freeBytes;
 }
 
 function dirSize(dir) {
@@ -266,7 +273,22 @@ async function install({ gameId, libraryDir, build, throttleMBps }) {
 
   const job = { abort: new AbortController(), intent: null };
   jobs.set(gameId, job);
-  const emit = (phase, extra = {}) => send('install-progress', { gameId, phase, total: build.sizeBytes, ...extra });
+  const setTaskbar = (value) => {
+    const win = getWindow();
+    if (win && !win.isDestroyed() && typeof win.setProgressBar === 'function') {
+      win.setProgressBar(value);
+    }
+  };
+  const emit = (phase, extra = {}) => {
+    send('install-progress', { gameId, phase, total: build.sizeBytes, ...extra });
+    if (phase === 'downloading' && build.sizeBytes > 0) {
+      setTaskbar(Math.min(0.99, Math.max(0.01, (extra.received ?? 0) / build.sizeBytes)));
+    } else if (phase === 'verifying' || phase === 'extracting') {
+      setTaskbar(2); // indeterminate pulse on Windows taskbar
+    } else if (phase === 'done' || phase === 'paused' || phase === 'cancelled' || phase === 'error') {
+      setTaskbar(-1);
+    }
+  };
 
   try {
     emit('downloading', { received: partial, speedBps: 0 });
@@ -350,7 +372,16 @@ function stopJob(gameId, intent) {
   return true;
 }
 
-function launch({ libraryDir, gameId, ticket, playerName, userId }) {
+function sanitizeExtraArgs(value) {
+  if (typeof value !== 'string') return [];
+  return value
+    .trim()
+    .split(/\s+/)
+    .filter((a) => a && a.length <= 160 && /^[\x21-\x7e]+$/.test(a) && !a.startsWith('--oe-'))
+    .slice(0, 16);
+}
+
+function launch({ libraryDir, gameId, ticket, playerName, userId, launchArgs }) {
   if (!ticket || typeof ticket !== 'string') return { success: false, message: 'No launch ticket. Sign in and try again.' };
   if (running.has(gameId)) return { success: false, message: 'The game is already running.' };
 
@@ -358,8 +389,10 @@ function launch({ libraryDir, gameId, ticket, playerName, userId }) {
   if (!record) return { success: false, message: 'The game is not installed. Install it first.' };
 
   // The ticket is single use and expires in 60 s, so it is safe on a command line.
-  const args = [`--oe-ticket=${ticket}`, `--oe-user=${userId || ''}`, `--oe-name=${playerName || ''}`, ...extraGameArgs];
-  const child = spawn(record.executablePath, args, { cwd: path.dirname(record.executablePath), detached: false });
+  // stdio: 'ignore' prevents Windows pipe buffers from filling up and deadlocking verbose game logs.
+  const userArgs = sanitizeExtraArgs(launchArgs);
+  const args = [`--oe-ticket=${ticket}`, `--oe-user=${userId || ''}`, `--oe-name=${playerName || ''}`, ...userArgs, ...extraGameArgs];
+  const child = spawn(record.executablePath, args, { cwd: path.dirname(record.executablePath), detached: false, stdio: 'ignore' });
   running.set(gameId, child);
 
   return new Promise((resolve) => {
@@ -393,6 +426,35 @@ function registerInstallerIpc(windowGetter, { isTrustedSender = () => true, down
   };
 
   ipcMain.handle('library-default-dir', (event) => (isTrustedSender(event) ? defaultLibraryDir() : ''));
+
+  ipcMain.handle('library-pick-dir', async (event) => {
+    if (!isTrustedSender(event)) return { ok: false };
+    const win = BrowserWindow.fromWebContents(event.sender) || getWindow();
+    const res = await dialog.showOpenDialog(win, {
+      title: 'Choose game installation folder',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (res.canceled || !res.filePaths[0]) return { ok: false };
+    try {
+      const dir = libraryRoot(res.filePaths[0]);
+      return { ok: true, dir };
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  ipcMain.handle(
+    'library-disk-info',
+    guard(({ libraryDir }) => {
+      const root = libraryRoot(libraryDir);
+      const { freeBytes: free, totalBytes: total } = diskStats(root);
+      return {
+        ok: true,
+        freeBytes: Number.isFinite(free) ? free : 0,
+        totalBytes: Number.isFinite(total) ? total : 0,
+      };
+    })
+  );
 
   ipcMain.handle(
     'library-scan',
@@ -448,6 +510,34 @@ function registerInstallerIpc(windowGetter, { isTrustedSender = () => true, down
         return { ok: false, status: 'error', message: 'Some game files are missing or changed. Reinstall to repair them.' };
       }
       return { ok: true, install: record };
+    })
+  );
+
+  ipcMain.handle(
+    'library-open-folder',
+    guard(async ({ libraryDir, gameId }) => {
+      const root = libraryRoot(libraryDir);
+      const current = path.join(gameDir(root, gameId), 'current');
+      if (!fs.existsSync(current)) return { ok: false, message: 'Install folder does not exist.' };
+      const err = await shell.openPath(current);
+      return err ? { ok: false, message: err } : { ok: true };
+    })
+  );
+
+  ipcMain.handle(
+    'library-create-shortcut',
+    guard(({ libraryDir, gameId, title }) => {
+      if (process.platform !== 'win32') return { ok: false, message: 'Desktop shortcuts are supported on Windows.' };
+      const record = readInstall(libraryRoot(libraryDir), gameId);
+      if (!record) return { ok: false, message: 'The game is not installed.' };
+      const safeName = String(title || gameId).replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim().slice(0, 64) || gameId;
+      const shortcutPath = path.join(app.getPath('desktop'), `${safeName}.lnk`);
+      const ok = shell.writeShortcutLink(shortcutPath, 'replace', {
+        target: record.executablePath,
+        cwd: path.dirname(record.executablePath),
+        description: `Launch ${safeName}`,
+      });
+      return ok ? { ok: true, path: shortcutPath } : { ok: false, message: 'Could not create desktop shortcut.' };
     })
   );
 

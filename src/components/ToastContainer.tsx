@@ -13,7 +13,7 @@ export const ToastContainer: React.FC = () => {
       {achievementToasts.map((a) => (
         <div
           key={a.id}
-          className="pointer-events-auto relative overflow-hidden p-3.5 pr-9 rounded-2xl border border-accent/40 shadow-modal bg-[#0F1216] flex items-center gap-3.5 animate-in slide-in-from-bottom-2"
+          className="pointer-events-auto relative overflow-hidden p-3.5 pr-9 rounded-2xl border border-accent/40 shadow-modal bg-[#0F1216] flex items-center gap-3.5 animate-toast-in"
         >
           <div className="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-b from-[#FF8A3D] to-accent text-on-accent shadow-glow" aria-hidden="true">
             <Trophy className="w-5 h-5" strokeWidth={2} />
@@ -25,9 +25,10 @@ export const ToastContainer: React.FC = () => {
             <p className="mt-1 text-[11px] text-slate-500 truncate">{a.gameTitle}</p>
           </div>
           <button
+            type="button"
             onClick={() => dismissAchievementToast(a.id)}
-            aria-label="Dismiss"
-            className="absolute top-2.5 right-2.5 text-slate-400 hover:text-white p-0.5 transition-colors"
+            aria-label="Dismiss achievement notification"
+            className="absolute top-2.5 right-2.5 text-slate-400 hover:text-white p-1 rounded-full hover:bg-white/[0.08] transition-colors cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -37,7 +38,7 @@ export const ToastContainer: React.FC = () => {
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={`pointer-events-auto p-3.5 rounded-2xl border shadow-modal bg-[#0F1216] flex items-start space-x-3 transition-[opacity,transform] duration-200 animate-in slide-in-from-bottom-2 ${
+          className={`pointer-events-auto p-3.5 rounded-2xl border shadow-modal bg-[#0F1216] flex items-start space-x-3 transition-[opacity,transform] duration-200 animate-toast-in ${
             t.type === 'success'
               ? 'border-success/40 text-slate-100'
               : t.type === 'warning'
@@ -54,8 +55,10 @@ export const ToastContainer: React.FC = () => {
           </div>
 
           <button
+            type="button"
             onClick={() => removeToast(t.id)}
-            className="text-slate-400 hover:text-white p-0.5 transition-colors"
+            aria-label="Dismiss notification"
+            className="text-slate-400 hover:text-white p-1 -m-0.5 rounded-full hover:bg-white/[0.08] transition-colors cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>

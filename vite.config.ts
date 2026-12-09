@@ -5,14 +5,14 @@ import { readFileSync } from 'node:fs';
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
 // The packaged app talks to the service only through the main process, so the page itself may load nothing
-// but its own files, the two Google font stylesheets and images. Applied to the production build only: the
-// dev server needs inline scripts for hot reload.
+// but its own files and images (fonts are bundled via @fontsource). Applied to the production build only:
+// the dev server needs inline scripts for hot reload.
 const CSP = [
   "default-src 'none'",
   "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
-  "img-src 'self' data: blob:",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
+  "img-src 'self' data: blob: https:",
   "media-src 'self'",
   "connect-src 'self'",
   "object-src 'none'",
@@ -40,8 +40,8 @@ export default defineConfig({
   },
   envPrefix: ['VITE_', 'TAURI_ENV_*'],
   build: {
-    target: process.env.TAURI_ENV_PLATFORM == 'windows' ? 'chrome105' : 'safari13',
-    minify: !process.env.TAURI_ENV_DEBUG ? 'esbuild' : false,
-    sourcemap: !!process.env.TAURI_ENV_DEBUG,
+    target: 'chrome128',
+    minify: 'esbuild',
+    sourcemap: false,
   },
 });

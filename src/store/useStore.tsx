@@ -1,16 +1,18 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useMemo } from 'react';
 import {
   Game,
+  GameCollection,
   DownloadItem,
   UserProfile,
   NavigationTab,
+  StoreSubTab,
   AppSettings,
   ClientNotification,
   ToastNotification,
   AchievementToast,
 } from '../types/store';
 import { platformApi, PlatformError, type AppInfo, type PlatformProduct, type PlatformUser } from '../lib/platformApi';
-import { recordPlayDay } from '../lib/playLog';
+import { getPlayDays, recordPlayDay } from '../lib/playLog';
 import { LauncherBridge } from '../lib/launcherBridge';
 import type { InstallProgress, InstallRecord } from '../types/launcher';
 import { playUiSound } from '../lib/uiSound';
@@ -52,19 +54,23 @@ const profileFrom = (me: PlatformUser, library: PlatformProduct[]): UserProfile 
   email: me.email,
   emailVerified: me.emailVerified,
   hasPassword: me.hasPassword,
-  avatarUrl: initialsAvatar(me.displayName),
+  nakamaUserId: me.nakamaUserId,
+  avatarUrl: me.avatarUrl || initialsAvatar(me.displayName),
   ownedGameIds: library.map((p) => p.productId),
 });
 
-// What the launcher itself remembers per game on this PC: favourite, and play time counted while it runs.
+// What the launcher itself remembers per game on this PC: favourite, launch args, and play time counted while it runs.
 interface LocalGameState {
   favorite?: boolean;
   playSeconds?: number;
   lastPlayedAt?: string;
+  launchArgs?: string;
 }
 
 const LOCAL_KEY = 'oneengine_game_local';
 const SETTINGS_KEY = 'oneengine_settings';
+const CART_KEY = 'oneengine_cart';
+const COLLECTIONS_KEY = 'oneengine_collections';
 
 const readJson = <T,>(key: string, fallback: T): T => {
   try {
@@ -92,7 +98,8 @@ const toGame = (
   latestBuildId: string | undefined,
   running: boolean
 ): Game => {
-  const art = ARTWORK[product.productId] ?? '';
+  const art = product.coverUrl || ARTWORK[product.productId] || '';
+  const hero = product.heroUrl || art;
   const price = product.price;
   const active = download && ACTIVE_STATUSES.includes(download.status);
   const status: Game['status'] = running
@@ -112,9 +119,11 @@ const toGame = (
     price: !price || price.amountMinor === 0 ? 'FREE' : price.amountMinor / 100,
     discountPercent: price?.discountPercent || undefined,
     coverImage: art,
-    heroBanner: art,
+    heroBanner: hero,
     tags: product.tags,
     developer: product.developer ?? '',
+    releaseDate: product.releaseDate,
+    launchArgs: local.launchArgs ?? '',
     installed: !!install,
     installedVersion: install?.version,
     updateAvailable: !!install && !!latestBuildId && latestBuildId !== install.buildId,
@@ -160,10 +169,29 @@ const applyProgress = (item: DownloadItem, p: InstallProgress): DownloadItem => 
 
 export type AuthResult = { success: boolean; error?: string };
 export type CatalogStatus = 'loading' | 'ready' | 'error';
+export type LibraryFilter = 'ALL' | 'INSTALLED' | 'FAVORITES';
 
 interface StoreContextType {
   activeTab: NavigationTab;
+  storeSubTab: StoreSubTab;
+  setStoreSubTab: (sub: StoreSubTab) => void;
   selectedGameId: string;
+  libraryFilter: LibraryFilter;
+  setLibraryFilter: (filter: LibraryFilter) => void;
+  isWindowMaximized: boolean;
+  playedDays: Set<string>;
+  cartIds: string[];
+  addToCart: (gameId: string) => void;
+  removeFromCart: (gameId: string) => void;
+  clearCart: () => void;
+  checkoutCart: () => Promise<boolean>;
+  collections: GameCollection[];
+  createCollection: (name: string) => void;
+  deleteCollection: (id: string) => void;
+  toggleGameInCollection: (collectionId: string, gameId: string) => void;
+  setGameLaunchArgs: (gameId: string, launchArgs: string) => void;
+  openGameFolder: (gameId: string) => Promise<void>;
+  createGameShortcut: (gameId: string) => Promise<void>;
   games: Game[];
   catalogStatus: CatalogStatus;
   catalogError: string;
@@ -227,7 +255,7 @@ interface StoreContextType {
   uninstallGame: (gameId: string) => Promise<void>;
   toggleFavorite: (gameId: string) => void;
   purchaseGame: (gameId: string) => Promise<boolean>;
-  updateSettings: (newSettings: Partial<AppSettings>) => void;
+  updateSettings: (newSettings: Partial<AppSettings>, options?: { silent?: boolean }) => void;
   playTactileSound: (type: 'click' | 'launch' | 'hover' | 'alert' | 'purchase') => void;
   addToast: (message: string, type?: 'info' | 'success' | 'warning') => void;
   removeToast: (id: string) => void;
@@ -242,7 +270,22 @@ const StoreContext = createContext<StoreContextType | null>(null);
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [activeTab, setActiveTab] = useState<NavigationTab>('store');
+  const [storeSubTab, setStoreSubTab] = useState<StoreSubTab>('discover');
   const [selectedGameId, setSelectedGameId] = useState<string>('');
+  const [libraryFilter, setLibraryFilter] = useState<LibraryFilter>('ALL');
+  const [isWindowMaximized, setIsWindowMaximized] = useState(false);
+  const [playedDays, setPlayedDays] = useState<Set<string>>(() => getPlayDays());
+  const [cartIds, setCartIds] = useState<string[]>(() => {
+    const raw = readJson<unknown>(CART_KEY, []);
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [];
+  });
+  const [collections, setCollections] = useState<GameCollection[]>(() => {
+    const raw = readJson<unknown>(COLLECTIONS_KEY, []);
+    return Array.isArray(raw)
+      ? raw.filter((c): c is GameCollection => !!c && typeof c === 'object' && typeof (c as GameCollection).id === 'string')
+      : [];
+  });
+  const [serverPlaytime, setServerPlaytime] = useState<Record<string, number>>({});
   const [catalog, setCatalog] = useState<PlatformProduct[]>([]);
   const [catalogStatus, setCatalogStatus] = useState<CatalogStatus>('loading');
   const [catalogError, setCatalogError] = useState('');
@@ -278,6 +321,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       downloadDirectory: typeof saved.downloadDirectory === 'string' ? saved.downloadDirectory : '',
       enableTactileAudio: saved.enableTactileAudio !== false,
       bandwidthLimitMBps: typeof saved.bandwidthLimitMBps === 'number' ? saved.bandwidthLimitMBps : 0,
+      minimizeToTray: saved.minimizeToTray === true,
     };
   });
 
@@ -295,19 +339,35 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
   const gamesEnabled = !!appInfo?.gamesEnabled;
 
+  useEffect(() => {
+    let active = true;
+    const api = typeof window !== 'undefined' ? window.electronAPI : undefined;
+    if (!api) return;
+    void api.isWindowMaximized?.().then((v) => {
+      if (active) setIsWindowMaximized(!!v);
+    });
+    const unsub = api.onWindowMaximizedChange?.((v) => setIsWindowMaximized(!!v));
+    return () => {
+      active = false;
+      unsub?.();
+    };
+  }, []);
+
   const games = useMemo<Game[]>(
     () =>
-      catalog.map((p) =>
-        toGame(
+      catalog.map((p) => {
+        const local = localState[p.productId] ?? {};
+        const mergedSeconds = Math.max(local.playSeconds ?? 0, serverPlaytime[p.productId] ?? 0);
+        return toGame(
           p,
-          localState[p.productId] ?? {},
+          { ...local, playSeconds: mergedSeconds },
           installs[p.productId],
           downloads.find((d) => d.gameId === p.productId),
           latestBuilds[p.productId],
           runningGameId === p.productId
-        )
-      ),
-    [catalog, localState, installs, downloads, latestBuilds, runningGameId]
+        );
+      }),
+    [catalog, localState, serverPlaytime, installs, downloads, latestBuilds, runningGameId]
   );
 
   // Event handlers registered once need the latest values without re-subscribing.
@@ -330,12 +390,22 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [localState]);
 
   useEffect(() => {
+    writeJson(CART_KEY, cartIds);
+  }, [cartIds]);
+
+  useEffect(() => {
+    writeJson(COLLECTIONS_KEY, collections);
+  }, [collections]);
+
+  useEffect(() => {
     writeJson(SETTINGS_KEY, {
       downloadDirectory: settings.downloadDirectory,
       enableTactileAudio: settings.enableTactileAudio,
       bandwidthLimitMBps: settings.bandwidthLimitMBps,
+      minimizeToTray: settings.minimizeToTray,
     });
-  }, [settings.downloadDirectory, settings.enableTactileAudio, settings.bandwidthLimitMBps]);
+    void LauncherBridge.setMinimizeToTray(settings.minimizeToTray);
+  }, [settings.downloadDirectory, settings.enableTactileAudio, settings.bandwidthLimitMBps, settings.minimizeToTray]);
 
   // Sound wrapper
   const triggerSound = (type: 'click' | 'launch' | 'hover' | 'alert' | 'purchase') => {
@@ -461,24 +531,26 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, [isAuthenticated, currentUser.emailVerified, currentUser.ownedGameIds, installedKey]);
 
-  // Keyboard shortcut listener for Command Palette (Ctrl+K)
+  // Sync server-counted playtime so Activity, Store stats, and Game Detail all agree.
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setIsCommandPaletteOpen((prev) => !prev);
-      } else if (e.key === 'Escape') {
-        // Close topmost overlay only (priority: CommandPalette > AuthModal)
-        setIsCommandPaletteOpen((prev) => {
-          if (prev) return false;
-          setIsAuthModalOpen((prevM) => (prevM ? false : prevM));
-          return prev;
-        });
-      }
+    if (!gamesEnabled || !isAuthenticated || !currentUser.id) {
+      setServerPlaytime({});
+      return;
+    }
+    let active = true;
+    platformApi
+      .playtime()
+      .then((items) => {
+        if (!active) return;
+        setServerPlaytime(Object.fromEntries(items.map((p) => [p.productId, p.totalSeconds])));
+      })
+      .catch(() => {
+        // non-fatal: local playtime still applies
+      });
+    return () => {
+      active = false;
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [gamesEnabled, isAuthenticated, currentUser.id, runningGameId]);
 
   // Running game session timer
   useEffect(() => {
@@ -604,13 +676,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
     setHistoryIndex((prev) => prev + 1);
   };
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      (window as unknown as { __navigate?: typeof navigate; __openAuthModal?: () => void }).__navigate = navigate;
-      (window as unknown as { __navigate?: typeof navigate; __openAuthModal?: () => void }).__openAuthModal = () => setIsAuthModalOpen(true);
-    }
-  }, [navigate]);
 
   const goBack = () => {
     if (historyIndex > 0) {
@@ -802,6 +867,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ticket,
       playerName: currentUser.callsign,
       userId: currentUser.id,
+      launchArgs: target.launchArgs,
     });
     setLaunchingGameId(null);
     if (!result.success) {
@@ -811,6 +877,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     recordPlayDay();
+    setPlayedDays(getPlayDays());
     launchedAt.current[gameId] = Date.now();
     delete knownUnlocks.current[gameId]; // a new session: its first answer is the new baseline
     setWatchUntil(null);
@@ -838,6 +905,112 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const toggleFavorite = (gameId: string) => {
     triggerSound('click');
     setLocalState((prev) => ({ ...prev, [gameId]: { ...prev[gameId], favorite: !prev[gameId]?.favorite } }));
+  };
+
+  const addToCart = (gameId: string) => {
+    triggerSound('click');
+    if (userRef.current.ownedGameIds.includes(gameId)) {
+      addToast('You already own this game.', 'info');
+      return;
+    }
+    setCartIds((prev) => (prev.includes(gameId) ? prev : [...prev, gameId]));
+    const title = gamesRef.current.find((g) => g.id === gameId)?.title ?? 'Game';
+    addToast(`${title} added to your cart.`, 'success');
+  };
+
+  const removeFromCart = (gameId: string) => {
+    triggerSound('click');
+    setCartIds((prev) => prev.filter((id) => id !== gameId));
+  };
+
+  const clearCart = () => {
+    triggerSound('click');
+    setCartIds([]);
+  };
+
+  const checkoutCart = async (): Promise<boolean> => {
+    if (cartIds.length === 0) return false;
+    if (!gamesEnabled) {
+      addToast(GAMES_LATER, 'info');
+      return false;
+    }
+    if (!isAuthenticated) {
+      triggerSound('alert');
+      addToast('Sign in to complete your order.', 'warning');
+      setIsAuthModalOpen(true);
+      return false;
+    }
+    let claimed = 0;
+    const remaining: string[] = [];
+    for (const id of cartIds) {
+      try {
+        await platformApi.claim(id);
+        claimed++;
+      } catch (err) {
+        remaining.push(id);
+        reportApiError(err, 'Could not claim an item in your cart.');
+      }
+    }
+    if (claimed > 0) {
+      const library = await platformApi.library();
+      setCurrentUser((prev) => ({ ...prev, ownedGameIds: library.map((p) => p.productId) }));
+      setCartIds(remaining);
+      triggerSound('purchase');
+      addToast(
+        claimed === 1 ? 'Order complete! Game added to your library.' : `Order complete! ${claimed} games added to your library.`,
+        'success'
+      );
+      return true;
+    }
+    return false;
+  };
+
+  const createCollection = (name: string) => {
+    const clean = name.trim().slice(0, 32);
+    if (!clean) return;
+    triggerSound('click');
+    setCollections((prev) => [...prev, { id: `col_${crypto.randomUUID().slice(0, 8)}`, name: clean, gameIds: [] }]);
+    addToast(`Collection "${clean}" created.`, 'success');
+  };
+
+  const deleteCollection = (id: string) => {
+    triggerSound('click');
+    setCollections((prev) => prev.filter((c) => c.id !== id));
+    addToast('Collection deleted.', 'info');
+  };
+
+  const toggleGameInCollection = (collectionId: string, gameId: string) => {
+    triggerSound('click');
+    setCollections((prev) =>
+      prev.map((c) =>
+        c.id !== collectionId
+          ? c
+          : {
+              ...c,
+              gameIds: c.gameIds.includes(gameId) ? c.gameIds.filter((g) => g !== gameId) : [...c.gameIds, gameId],
+            }
+      )
+    );
+  };
+
+  const setGameLaunchArgs = (gameId: string, launchArgs: string) => {
+    triggerSound('click');
+    setLocalState((prev) => ({ ...prev, [gameId]: { ...prev[gameId], launchArgs: launchArgs.trim() } }));
+    addToast('Launch options saved.', 'success');
+  };
+
+  const openGameFolder = async (gameId: string) => {
+    triggerSound('click');
+    const res = await LauncherBridge.openGameFolder(settingsRef.current.downloadDirectory, gameId);
+    if (!res.ok) addToast(res.message || 'Could not open install folder.', 'warning');
+  };
+
+  const createGameShortcut = async (gameId: string) => {
+    triggerSound('click');
+    const title = gamesRef.current.find((g) => g.id === gameId)?.title ?? gameId;
+    const res = await LauncherBridge.createDesktopShortcut(settingsRef.current.downloadDirectory, gameId, title);
+    if (res.ok) addToast(`Desktop shortcut created for ${title}.`, 'success');
+    else addToast(res.message || 'Could not create desktop shortcut.', 'warning');
   };
 
   // Ownership is the server's call. In development the API lets any signed-in player claim a game;
@@ -1035,13 +1208,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
 
-  const updateSettings = (partial: Partial<AppSettings>) => {
+  const updateSettings = (partial: Partial<AppSettings>, options?: { silent?: boolean }) => {
     triggerSound('click');
-    setSettings((prev) => {
-      const next = { ...prev, ...partial };
-      return next;
-    });
-    addToast('Preferences updated', 'info');
+    setSettings((prev) => ({ ...prev, ...partial }));
+    if (!options?.silent) addToast('Preferences updated', 'info');
   };
 
   // Window controls
@@ -1070,7 +1240,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     <StoreContext.Provider
       value={{
         activeTab,
+        storeSubTab,
+        setStoreSubTab,
         selectedGameId,
+        libraryFilter,
+        setLibraryFilter,
+        isWindowMaximized,
+        playedDays,
+        cartIds,
+        addToCart,
+        removeFromCart,
+        clearCart,
+        checkoutCart,
+        collections,
+        createCollection,
+        deleteCollection,
+        toggleGameInCollection,
+        setGameLaunchArgs,
+        openGameFolder,
+        createGameShortcut,
         games,
         catalogStatus,
         catalogError,

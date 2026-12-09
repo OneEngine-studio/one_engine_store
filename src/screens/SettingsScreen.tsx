@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useStore } from '../store/useStore';
 import {
   Volume2,
   VolumeX,
   HardDrive,
   Folder,
+  FolderOpen,
   RotateCcw,
   Shield,
   Activity,
@@ -13,8 +14,10 @@ import {
   AlertTriangle,
   Server,
   RefreshCw,
+  ArrowUpCircle,
 } from 'lucide-react';
 import { platformApi } from '../lib/platformApi';
+import { LauncherBridge } from '../lib/launcherBridge';
 import { Switch } from '../components/ui/Switch';
 
 export const SettingsScreen: React.FC = () => {
@@ -112,6 +115,59 @@ export const SettingsScreen: React.FC = () => {
 
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!showResetConfirm) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setShowResetConfirm(false);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [showResetConfirm]);
+
+  const handleCheckUpdates = async () => {
+    const bridge = typeof window !== 'undefined' ? window.electronAPI?.updates : undefined;
+    if (!bridge) {
+      addToast('Update checks run inside the desktop app.', 'info');
+      return;
+    }
+    setCheckingUpdate(true);
+    setUpdateMsg(null);
+    try {
+      const res = await bridge.check({ force: true });
+      if (res.offline) {
+        setUpdateMsg('Could not reach the release server.');
+        addToast('Could not check for updates right now.', 'warning');
+      } else if (res.available && res.latest) {
+        setUpdateMsg(`Version ${res.latest} is available.`);
+        addToast(`OneEngine Store v${res.latest} is available.`, 'success');
+      } else {
+        setUpdateMsg('You are running the latest version.');
+        addToast('You are up to date.', 'success');
+      }
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const handleBrowseDirectory = async () => {
+    const res = await LauncherBridge.pickLibraryDir();
+    if (!res.ok) {
+      if (res.message) addToast(res.message, 'warning');
+      return;
+    }
+    if (res.dir) {
+      setCustomDir(res.dir);
+      updateSettings({ downloadDirectory: res.dir }, { silent: true });
+      addToast(`Installation directory set to ${res.dir}`, 'success');
+      setIsEditingDir(false);
+    }
+  };
 
   const handleTestConnection = async () => {
     setTesting(true);
@@ -140,15 +196,18 @@ export const SettingsScreen: React.FC = () => {
       return;
     }
     if (dir) {
-      updateSettings({ downloadDirectory: dir });
-      addToast(`Installation directory set to ${customDir.trim()}`, 'success');
+      updateSettings({ downloadDirectory: dir }, { silent: true });
+      addToast(`Installation directory set to ${dir}`, 'success');
       setIsEditingDir(false);
     }
   };
 
   const handleResetDefaults = () => {
     // An empty folder makes the desktop app pick its default again.
-    updateSettings({ downloadDirectory: '', enableTactileAudio: true, bandwidthLimitMBps: 0 });
+    updateSettings(
+      { downloadDirectory: '', enableTactileAudio: true, bandwidthLimitMBps: 0, minimizeToTray: false },
+      { silent: true }
+    );
     addToast('Preferences reset to defaults.', 'info');
     setShowResetConfirm(false);
   };
@@ -229,8 +288,9 @@ export const SettingsScreen: React.FC = () => {
               </div>
               <div className="flex items-center gap-3">
                 <button
+                  type="button"
                   onClick={() => playTactileSound('launch')}
-                  className="px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] text-xs text-slate-200 transition-surface cursor-default"
+                  className="px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] text-xs text-slate-200 transition-surface cursor-pointer"
                 >
                   Test sound
                 </button>
@@ -240,6 +300,22 @@ export const SettingsScreen: React.FC = () => {
                   label="Interface sounds"
                 />
               </div>
+            </div>
+
+            <div className="flex items-center justify-between py-3 border-t border-white/[0.06]">
+              <div className="space-y-0.5 max-w-md">
+                <span className="text-xs font-semibold text-slate-200 block">
+                  Minimize to system tray on close
+                </span>
+                <span className="text-xs text-slate-400 leading-relaxed block">
+                  Keep OneEngine Store running in the Windows notification area so downloads continue in the background.
+                </span>
+              </div>
+              <Switch
+                checked={settings.minimizeToTray}
+                onChange={(v) => updateSettings({ minimizeToTray: v })}
+                label="Minimize to system tray on close"
+              />
             </div>
           </section>
 
@@ -270,23 +346,37 @@ export const SettingsScreen: React.FC = () => {
                 />
                 {isEditingDir ? (
                   <button
+                    type="button"
                     onClick={handleSaveDirectory}
-                    className="px-4 py-2 bg-accent hover:bg-accent-hover text-on-accent font-bold rounded-full text-xs flex items-center gap-1.5 transition-surface cursor-default"
+                    className="px-4 py-2 bg-accent hover:bg-accent-hover text-on-accent font-bold rounded-full text-xs flex items-center gap-1.5 transition-surface cursor-pointer"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>Save</span>
                   </button>
                 ) : (
-                  <button
-                    onClick={() => {
-                      setCustomDir(settings.downloadDirectory);
-                      setIsEditingDir(true);
-                    }}
-                    className="px-4 py-2 bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 border border-white/[0.08] rounded-full text-xs flex items-center gap-1.5 transition-surface cursor-default"
-                  >
-                    <Folder className="w-3.5 h-3.5 text-slate-400" />
-                    <span>Change</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {typeof window !== 'undefined' && window.electronAPI?.library.pickDir && (
+                      <button
+                        type="button"
+                        onClick={() => void handleBrowseDirectory()}
+                        className="px-4 py-2 bg-accent hover:bg-accent-hover text-on-accent font-bold rounded-full text-xs flex items-center gap-1.5 transition-surface cursor-pointer"
+                      >
+                        <FolderOpen className="w-3.5 h-3.5" />
+                        <span>Browse</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomDir(settings.downloadDirectory);
+                        setIsEditingDir(true);
+                      }}
+                      className="px-4 py-2 bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 border border-white/[0.08] rounded-full text-xs flex items-center gap-1.5 transition-surface cursor-pointer"
+                    >
+                      <Folder className="w-3.5 h-3.5 text-slate-400" />
+                      <span>Edit path</span>
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -511,10 +601,33 @@ export const SettingsScreen: React.FC = () => {
               </div>
             </div>
 
-            <div className="pt-3 border-t border-white/[0.06]">
+            <div className="pt-3 border-t border-white/[0.06] space-y-2.5">
+              {typeof window !== 'undefined' && window.electronAPI?.updates && (
+                <button
+                  type="button"
+                  onClick={() => void handleCheckUpdates()}
+                  disabled={checkingUpdate}
+                  className="w-full py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.09] text-slate-200 text-xs font-medium flex items-center justify-center gap-2 transition-surface cursor-pointer disabled:opacity-50"
+                >
+                  <ArrowUpCircle className={`w-3.5 h-3.5 text-accent ${checkingUpdate ? 'animate-spin' : ''}`} />
+                  <span>{checkingUpdate ? 'Checking for updates…' : 'Check for updates'}</span>
+                </button>
+              )}
+              {updateMsg && <p className="text-xs text-slate-400 text-center">{updateMsg}</p>}
+              {typeof window !== 'undefined' && window.electronAPI?.app.openLogsFolder && (
+                <button
+                  type="button"
+                  onClick={() => void window.electronAPI?.app.openLogsFolder?.()}
+                  className="w-full py-2 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-slate-300 hover:text-white text-xs font-medium flex items-center justify-center gap-2 transition-surface cursor-pointer"
+                >
+                  <FolderOpen className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Open logs folder</span>
+                </button>
+              )}
               <button
+                type="button"
                 onClick={() => setShowResetConfirm(true)}
-                className="w-full py-2 rounded-full bg-white/[0.04] hover:bg-danger/20 border border-white/[0.08] text-slate-400 hover:text-danger text-xs font-medium flex items-center justify-center gap-2 transition-surface cursor-default"
+                className="w-full py-2 rounded-full bg-white/[0.04] hover:bg-danger/20 border border-white/[0.08] text-slate-400 hover:text-danger text-xs font-medium flex items-center justify-center gap-2 transition-surface cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset to defaults</span>

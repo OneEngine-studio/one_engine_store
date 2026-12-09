@@ -21,14 +21,10 @@ function load() {
   const shipped = readShipped();
   const env = packaged ? {} : process.env;
 
+  const policy = { allowLocal: shipped.allowLocal === true, allowInsecureHttp: shipped.allowInsecureHttp === true };
   const platformApiUrl = packaged
-    ? cleanUrl(shipped.platformApiUrl, { allowLocal: shipped.allowLocal === true })
-    : cleanUrl(env.ONEENGINE_API_URL || shipped.platformApiUrl || 'http://127.0.0.1:8080', { allowLocal: true });
-
-  // Optional: where coin purchases (Stripe checkout) are served. Without it the page offers no payments.
-  const paymentsApiUrl = packaged
-    ? cleanUrl(shipped.paymentsApiUrl, { allowLocal: shipped.allowLocal === true })
-    : cleanUrl(env.ONEENGINE_PAYMENTS_URL || shipped.paymentsApiUrl || '', { allowLocal: true });
+    ? cleanUrl(shipped.platformApiUrl, policy)
+    : cleanUrl(env.ONEENGINE_API_URL || shipped.platformApiUrl || 'http://127.0.0.1:8080', { allowLocal: true, allowInsecureHttp: true });
 
   // Game download, install and launch ship switched off until that phase is released.
   const gamesEnabled = packaged ? shipped.gamesEnabled === true : env.ONEENGINE_ENABLE_GAMES === 'true' || shipped.gamesEnabled === true;
@@ -37,7 +33,7 @@ function load() {
   // game backend: ONEENGINE_GAME_ARGS="-test-nakama http://127.0.0.1:17350 -test-nakama-key testkey".
   const devGameArgs = packaged ? [] : devArgs(env.ONEENGINE_GAME_ARGS);
 
-  return { packaged, platformApiUrl, paymentsApiUrl, gamesEnabled, devGameArgs, version: app.getVersion() };
+  return { packaged, platformApiUrl, gamesEnabled, devGameArgs, version: app.getVersion() };
 }
 
 /** Space-separated arguments (no quoting); at most 16, each a short printable token. */

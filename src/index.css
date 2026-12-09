@@ -31,6 +31,8 @@
 .custom-scroll {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
+  scroll-padding-top: 24px;
+  scroll-padding-bottom: 96px;
   transition: scrollbar-color 0.2s ease;
 }
 
@@ -61,8 +63,8 @@
   background: rgba(255, 255, 255, 0.28);
 }
 
-/* ── Surfaces: maroon panels, depth from tone and a soft drop shadow ── */
-/* Dialogs: the same lit maroon surface as the sign-in window. */
+/* ── Surfaces: graphite steel panels, depth from tone and a soft drop shadow ── */
+/* Dialogs: lit graphite surface with a soft warm orange specular wash. */
 .win11-acrylic {
   background-color: #0F1216;
   background-image: radial-gradient(90% 60% at 85% 0%, rgba(255, 138, 61, 0.16), transparent 60%);
@@ -213,6 +215,30 @@
   animation: modalScaleIn 200ms var(--ease-out) forwards;
 }
 
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-toast-in {
+  animation: toastIn 220ms var(--ease-out) both;
+}
+
+@keyframes epicHeroSweep {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
 /* ── Sign-in pop-up: card pops, crystals burst out of its edge, fields rise in ── */
 @keyframes authPop {
   0% { opacity: 0; transform: translateY(18px) scale(0.93); }
@@ -258,7 +284,7 @@
 .auth-form > *:nth-child(5) { animation-delay: 240ms; }
 .auth-form > *:nth-child(n+6) { animation-delay: 280ms; }
 
-/* ── Loading placeholders: a soft light sweeping across maroon ── */
+/* ── Loading placeholders: a soft light sweeping across graphite ── */
 @keyframes skeletonSweep {
   from { background-position: 150% 0; }
   to { background-position: -50% 0; }

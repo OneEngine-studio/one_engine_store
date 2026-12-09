@@ -122,7 +122,7 @@ export const FocusCarousel: React.FC<FocusCarouselProps> = ({ games, running, ca
                   tabIndex={active ? 0 : -1}
                   onClick={() => (active ? onOpen(g) : pick(i))}
                   aria-label={active ? `Open ${g.title}` : `Show ${g.title}`}
-                  className="absolute inset-0 z-10 cursor-default rounded-[26px] focus-visible:outline-offset-[-3px]"
+                  className="absolute inset-0 z-10 cursor-pointer rounded-[26px] focus-visible:outline-offset-[-3px]"
                 />
                 {g.coverImage ? (
                   <img
@@ -178,13 +178,16 @@ export const FocusCarousel: React.FC<FocusCarouselProps> = ({ games, running, ca
                     <p className="mt-1 text-xs text-slate-300 truncate">{captionFor(g)}</p>
                     {!actionsDisabled && (
                       <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           onAction(g);
                         }}
                         tabIndex={active ? 0 : -1}
-                        className={`pointer-events-auto relative z-20 btn-caps mt-4 inline-flex h-10 items-center gap-2 rounded-full px-5 text-white cursor-default active:scale-[0.97] transition-[background-color,transform] duration-200 ${
-                          label === 'Stop' ? 'bg-danger hover:bg-danger/90' : 'bg-accent hover:bg-accent-hover shadow-glow'
+                        className={`pointer-events-auto relative z-20 btn-caps mt-4 inline-flex h-10 items-center gap-2 rounded-full px-5 cursor-pointer active:scale-[0.97] transition-[background-color,transform] duration-200 ${
+                          label === 'Stop'
+                            ? 'bg-danger hover:bg-danger/90 text-white'
+                            : 'bg-accent hover:bg-accent-hover text-on-accent shadow-glow'
                         }`}
                       >
                         {label === 'Play' && <Play className="h-3.5 w-3.5 fill-current" />}
@@ -210,7 +213,7 @@ export const FocusCarousel: React.FC<FocusCarouselProps> = ({ games, running, ca
               aria-selected={i === f}
               aria-label={g.title}
               onClick={() => pick(i)}
-              className="h-6 px-1 flex items-center cursor-default"
+              className="h-6 px-1 flex items-center cursor-pointer"
             >
               <span
                 className={`block h-1.5 rounded-full ${i === f ? 'bg-accent' : 'bg-white/20 hover:bg-white/40'}`}

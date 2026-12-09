@@ -9,20 +9,20 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Graphite steel layers: depth comes from tone, colour is saved for action
-        'bg-app':      '#0A0C10', // Root window background
-        'bg-panel':    '#13171D', // Floating main content panel
-        'bg-sidebar':  '#0F1216', // Left navigation rail
-        'bg-card':     '#1B2028', // Cards, tiles, panels (brand maroon)
+        // Epic dark chrome + graphite steel layers: crisp tonal depth, signal orange for action
+        'bg-app':      '#0E0E12', // Root window background
+        'bg-panel':    '#141418', // Floating main content panel
+        'bg-sidebar':  '#121216', // Left navigation sidebar
+        'bg-card':     '#1C1C22', // Cards, tiles, panels
         'bg-hover':    'rgba(255, 255, 255, 0.06)', // 6% white interaction hover
         'bg-pressed':  'rgba(255, 255, 255, 0.10)',
-        'bg-dock':     '#181D24', // Floating bottom dock
+        'bg-dock':     '#18181E', // Floating bottom dock
 
         // Backward-compat aliases
-        'void-black':    '#0A0C10',
-        'gunmetal-slate':'#0F1216',
-        'tech-surface':  '#1B2028',
-        'tech-elevated': '#252C36',
+        'void-black':    '#0E0E12',
+        'gunmetal-slate':'#121216',
+        'tech-surface':  '#1C1C22',
+        'tech-elevated': '#26262E',
         'border-stroke': 'rgba(255, 255, 255, 0.08)',
 
         // Cool steel greys for text on graphite (400 and 500 stay above 4.5:1 on cards); warm off-white for headings

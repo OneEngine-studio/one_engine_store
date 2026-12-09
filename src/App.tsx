@@ -15,6 +15,8 @@ import { CommunityScreen } from './screens/CommunityScreen';
 import { BottomDock } from './components/BottomDock';
 import { WalletScreen } from './screens/WalletScreen';
 import { PublishScreen } from './screens/PublishScreen';
+import { WishlistScreen } from './screens/WishlistScreen';
+import { CartScreen } from './screens/CartScreen';
 import { GAME_AMBIENT_COLORS, DEFAULT_AMBIENT } from './lib/ambientColor';
 
 const MainViewport: React.FC = () => {
@@ -23,10 +25,13 @@ const MainViewport: React.FC = () => {
     selectedGameId,
     setCommandPaletteOpen,
     goBack,
+    goForward,
     canGoBack,
+    canGoForward,
     isAuthModalOpen,
     closeAuthModal,
     isCommandPaletteOpen,
+    isWindowMaximized,
   } = useStore();
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -58,24 +63,38 @@ const MainViewport: React.FC = () => {
     }
   }, [activeTab, selectedGameId]);
 
-  // Global keyboard shortcuts (Ctrl+K, Esc)
+  // Global keyboard shortcuts (Ctrl+K, /, Alt+Left/Right, Esc)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const typing = !!target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setCommandPaletteOpen(true);
+        setCommandPaletteOpen(!isCommandPaletteOpen);
       } else if (e.key === '/' && !typing && !isAuthModalOpen && !isCommandPaletteOpen) {
-        // "/" opens search, as in most stores and launchers, unless the player is typing somewhere.
         e.preventDefault();
         setCommandPaletteOpen(true);
+      } else if (e.altKey && e.key === 'ArrowLeft' && !typing && !isAuthModalOpen && !isCommandPaletteOpen) {
+        if (canGoBack) {
+          e.preventDefault();
+          goBack();
+        }
+      } else if (e.altKey && e.key === 'ArrowRight' && !typing && !isAuthModalOpen && !isCommandPaletteOpen) {
+        if (canGoForward) {
+          e.preventDefault();
+          goForward();
+        }
       } else if (e.key === 'Escape') {
-        // The command palette closes itself on Esc; that must not also navigate back.
-        if (isCommandPaletteOpen) return;
-        if (isAuthModalOpen) {
+        if (e.defaultPrevented) return;
+        if (isCommandPaletteOpen) {
+          e.preventDefault();
+          setCommandPaletteOpen(false);
+        } else if (isAuthModalOpen) {
+          e.preventDefault();
           closeAuthModal();
         } else if (canGoBack) {
+          e.preventDefault();
           goBack();
         }
       }
@@ -89,7 +108,9 @@ const MainViewport: React.FC = () => {
     isCommandPaletteOpen,
     closeAuthModal,
     canGoBack,
+    canGoForward,
     goBack,
+    goForward,
   ]);
 
   const renderActiveScreen = () => {
@@ -100,6 +121,10 @@ const MainViewport: React.FC = () => {
         return <GameDetailScreen />;
       case 'library':
         return <LibraryScreen />;
+      case 'wishlist':
+        return <WishlistScreen />;
+      case 'cart':
+        return <CartScreen />;
       case 'downloads':
         return <DownloadsScreen />;
       case 'publish':
@@ -122,14 +147,16 @@ const MainViewport: React.FC = () => {
       {/* Title bar */}
       <WindowFrame />
 
-      {/* Main shell: slim rail on left, floating 24px rounded panel on right */}
-      <div className="flex-1 flex overflow-hidden pl-1 pr-3 pb-3 pt-0 gap-2 min-h-0 relative z-10">
+      {/* Main shell: slim rail on left, floating rounded panel on right */}
+      <div className={`flex-1 flex overflow-hidden pl-1 gap-2 min-h-0 relative z-10 ${isWindowMaximized ? 'pr-2 pb-2' : 'pr-3 pb-3'}`}>
         {/* Navigation rail */}
         <Sidebar />
 
-        {/* Floating single content panel (24px radius, inset from window) */}
+        {/* Floating single content panel */}
         <main
-          className="app-panel-in flex-1 flex flex-col overflow-hidden relative rounded-panel bg-bg-panel border border-white/[0.06] shadow-panel transition-colors duration-500"
+          className={`app-panel-in flex-1 flex flex-col overflow-hidden relative bg-bg-panel border border-white/[0.06] shadow-panel transition-[colors,border-radius] duration-300 ${
+            isWindowMaximized ? 'rounded-[22px]' : 'rounded-panel'
+          }`}
           style={
             {
               '--ambient-spot': ambient.spot,

@@ -38,7 +38,7 @@ function registerNotifyIpc(getWindow, { isTrustedSender = () => true } = {}) {
       title: notice.title,
       body: notice.body,
       silent: false,
-      icon: path.join(__dirname, app.isPackaged ? '../dist/images/logo.png' : '../public/images/logo.png'),
+      icon: path.join(__dirname, app.isPackaged ? '../dist/images/app-icon.png' : '../public/images/app-icon.png'),
     });
     n.on('click', () => {
       const w = getWindow();

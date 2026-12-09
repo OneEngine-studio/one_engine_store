@@ -126,7 +126,7 @@ export const GameAchievements: React.FC<{ productId: string; userId: string }> =
       {sorted.length > FIRST_ROWS && (
         <button
           onClick={() => setShowAll((v) => !v)}
-          className="h-9 px-4 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs text-slate-200 hover:text-white transition-surface cursor-default"
+          className="h-9 px-4 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs text-slate-200 hover:text-white transition-surface cursor-pointer"
         >
           {showAll ? 'Show fewer' : `Show all ${sorted.length}`}
         </button>

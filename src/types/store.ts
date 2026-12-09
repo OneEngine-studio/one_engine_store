@@ -14,6 +14,12 @@ export interface Game {
   heroBanner: string;
   tags: string[];
   developer: string;
+  /** Optional launch date string (e.g. "2026-12-01" or "Coming Soon"). */
+  releaseDate?: string;
+  /** Optional custom CLI launch arguments configured by the player. */
+  launchArgs?: string;
+  /** True for upcoming studio announcements not yet claimable on the server. */
+  comingSoon?: boolean;
   installed: boolean;
   installedVersion?: string;
   /** The server has a newer build than the one installed. */
@@ -55,15 +61,38 @@ export interface UserProfile {
   emailVerified: boolean;
   /** False until a Google-created account adds a password (Settings). */
   hasPassword?: boolean;
+  /** Linked Nakama account ID when authenticated via Nakama Google Sign-In. */
+  nakamaUserId?: string;
 }
 
-export type NavigationTab = 'store' | 'game-detail' | 'library' | 'downloads' | 'activity' | 'community' | 'wallet' | 'publish' | 'settings';
+export type NavigationTab =
+  | 'store'
+  | 'game-detail'
+  | 'library'
+  | 'wishlist'
+  | 'cart'
+  | 'downloads'
+  | 'activity'
+  | 'community'
+  | 'wallet'
+  | 'publish'
+  | 'settings';
+
+export type StoreSubTab = 'discover' | 'browse' | 'news';
+
+export interface GameCollection {
+  id: string;
+  name: string;
+  gameIds: string[];
+}
 
 export interface AppSettings {
   downloadDirectory: string;
   enableTactileAudio: boolean;
   /** Download speed cap in MB/s; 0 means no cap. */
   bandwidthLimitMBps: number;
+  /** Keep the launcher running in the Windows system tray when closing the window. */
+  minimizeToTray: boolean;
 }
 
 export interface ClientNotification {

@@ -37,7 +37,7 @@ export const UpdateButton: React.FC = () => {
       onClick={() => void bridge.open()}
       title={`OneEngine Store ${info.latest} is available${size}. Opens the installer download.`}
       aria-label={`Update to version ${info.latest}`}
-      className="btn-caps h-8 pl-2.5 pr-3.5 rounded-full bg-accent hover:bg-accent-hover text-on-accent shadow-glow flex items-center gap-1.5 text-[13px] cursor-default active:scale-[0.97] transition-[background-color,transform] animate-soft-enter"
+      className="btn-caps h-8 pl-2.5 pr-3.5 rounded-full bg-accent hover:bg-accent-hover text-on-accent shadow-glow flex items-center gap-1.5 text-[13px] cursor-pointer active:scale-[0.97] transition-[background-color,transform] animate-soft-enter"
     >
       <ArrowUpCircle className="w-4 h-4" strokeWidth={2.25} />
       Update {info.latest}

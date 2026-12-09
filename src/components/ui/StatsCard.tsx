@@ -63,7 +63,7 @@ export const StatsCard: React.FC<StatsCardProps> = ({ title, total, totalLabel, 
             key={it.label}
             type="button"
             onClick={it.onClick}
-            className="flex flex-col items-center gap-1.5 py-2 rounded-2xl hover:bg-white/[0.05] cursor-default transition-surface active:scale-[0.97]"
+            className="flex flex-col items-center gap-1.5 py-2 rounded-2xl hover:bg-white/[0.05] cursor-pointer transition-surface active:scale-[0.97]"
           >
             <span className="w-9 h-9 rounded-full bg-accent text-on-accent flex items-center justify-center shadow-glow">{it.icon}</span>
             <span className="text-sm font-semibold text-cream tabular-nums">{it.value}</span>

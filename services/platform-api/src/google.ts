@@ -7,7 +7,20 @@ export interface GoogleIdentity {
   email: string;
   emailVerified: boolean;
   name: string;
+  picture?: string;
+  /** Raw Google ID token, forwarded to Nakama's /v2/account/authenticate/google when Nakama is configured. */
+  idToken?: string;
 }
+
+const safePictureUrl = (value: unknown): string | undefined => {
+  if (typeof value !== 'string' || value.length > 512) return undefined;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password ? parsed.href : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 export type GoogleExchange = (input: { code: string; codeVerifier: string; redirectUri: string; nonce: string }) => Promise<GoogleIdentity>;
 
@@ -50,6 +63,8 @@ export function makeGoogleExchange(cfg: Config): GoogleExchange {
       email: payload.email.toLowerCase(),
       emailVerified: payload.email_verified === true,
       name: typeof payload.name === 'string' ? payload.name : '',
+      picture: safePictureUrl(payload.picture),
+      idToken: body.id_token,
     };
   };
 }

@@ -43,6 +43,8 @@ export interface LaunchGamePayload {
   ticket: string;
   playerName: string;
   userId: string;
+  /** Optional player-configured launch arguments (e.g. -windowed -fps). */
+  launchArgs?: string;
 }
 
 export interface LaunchResult {

@@ -9,6 +9,11 @@
 // The game signs in with AuthenticateCustom(id = launch ticket). The hook below swaps the ticket
 // for a stable "oe:<userId>" identity after the Platform API confirms it is valid and the player
 // owns the game. Direct email and device sign-in are refused unless ALLOW_DIRECT_AUTH is "true".
+//
+// Google Sign-In through Nakama:
+// When NAKAMA_URL and NAKAMA_SERVER_KEY are configured on the Platform API, Google Sign-In calls
+// Nakama's native POST /v2/account/authenticate/google?create=true endpoint with the Google ID token
+// and links the resulting Nakama user_id onto the OneEngine account (returned as t.nakamaUserId below).
 
 function beforeAuthenticateCustom(ctx, logger, nk, data) {
   var ticket = data.account && data.account.id;
@@ -29,11 +34,12 @@ function beforeAuthenticateCustom(ctx, logger, nk, data) {
     throw Error('invalid or expired ticket');
   }
 
-  var t = JSON.parse(res.body); // { userId, displayName, productId, entitled }
+  var t = JSON.parse(res.body); // { userId, displayName, productId, entitled, nakamaUserId? }
   if (!t.entitled) throw Error('game not owned');
 
   data.account.id = 'oe:' + t.userId;
   data.account.vars = { product: t.productId, ent: '1', oe_user: t.userId };
+  if (t.nakamaUserId) data.account.vars.nakama_google_uid = t.nakamaUserId;
   data.create = true;
   if (!data.username) data.username = t.displayName;
   return data;

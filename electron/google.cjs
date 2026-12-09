@@ -10,11 +10,13 @@ const DEFAULT_TIMEOUT_MS = 3 * 60 * 1000;
 const b64url = (buffer) => buffer.toString('base64url');
 
 const page = (title, message) =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title>` +
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title} — OneEngine Store</title>` +
   `<meta name="viewport" content="width=device-width,initial-scale=1"><style>` +
-  `body{margin:0;min-height:100vh;display:grid;place-items:center;background:#13171D;color:#ffffff;font:16px/1.5 system-ui,sans-serif}` +
-  `main{max-width:26rem;padding:2rem;text-align:center}h1{font-size:1.25rem;margin:0 0 .5rem}p{margin:0;color:#B9C1CC}</style></head>` +
-  `<body><main><h1>${title}</h1><p>${message}</p></main></body></html>`;
+  `body{margin:0;min-height:100vh;display:grid;place-items:center;background:#101014;color:#F5F2EC;font:15px/1.6 system-ui,-apple-system,Segoe UI,sans-serif}` +
+  `main{max-width:26rem;padding:2.25rem;text-align:center;background:#18181C;border:1px solid rgba(255,255,255,0.08);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,0.6)}` +
+  `.badge{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;background:#FF6A13;color:#14100C;font-weight:800;font-size:18px;margin-bottom:1rem}` +
+  `h1{font-size:1.3rem;margin:0 0 .5rem;letter-spacing:-0.01em}p{margin:0;color:#A3ACB8}</style></head>` +
+  `<body><main><div class="badge">1E</div><h1>${title}</h1><p>${message}</p></main></body></html>`;
 
 let active = null;
 

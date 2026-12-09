@@ -12,7 +12,7 @@ export const Switch: React.FC<SwitchProps> = ({ checked, onChange, label }) => (
     aria-checked={checked}
     aria-label={label}
     onClick={() => onChange(!checked)}
-    className={`relative w-12 h-6 shrink-0 rounded-full cursor-default transition-surface active:scale-[0.97] ${
+    className={`relative w-12 h-6 shrink-0 rounded-full cursor-pointer transition-surface active:scale-[0.97] ${
       checked ? 'bg-accent' : 'bg-white/[0.12] ring-1 ring-inset ring-white/10'
     }`}
   >

@@ -11,9 +11,13 @@ export interface ElectronAPI {
   minimizeWindow: () => void;
   maximizeWindow: () => void;
   closeWindow: () => void;
+  isWindowMaximized?: () => Promise<boolean>;
+  onWindowMaximizedChange?: (callback: (maximized: boolean) => void) => () => void;
   app: {
     info: () => Promise<{ version: string; serviceConfigured: boolean; serviceUrl: string; paymentsEnabled?: boolean; gamesEnabled: boolean }>;
     openExternal: (url: string) => Promise<boolean>;
+    openLogsFolder?: () => Promise<boolean>;
+    setMinimizeToTray?: (enabled: boolean) => Promise<{ ok: boolean; minimizeToTray: boolean }>;
   };
   updates: {
     check: (payload?: { force?: boolean }) => Promise<{
@@ -64,6 +68,8 @@ export interface ElectronAPI {
   };
   library: {
     defaultDir: () => Promise<string>;
+    pickDir?: () => Promise<{ ok: boolean; dir?: string; message?: string }>;
+    diskInfo?: (payload: { libraryDir: string }) => Promise<{ ok: boolean; freeBytes?: number; totalBytes?: number; message?: string }>;
     scan: (payload: { libraryDir: string }) => Promise<{ ok: boolean; installs?: InstallRecord[]; message?: string }>;
     install: (payload: {
       gameId: string;
@@ -75,6 +81,8 @@ export interface ElectronAPI {
     cancel: (payload: { libraryDir: string; gameId: string }) => Promise<{ ok: boolean; message?: string }>;
     uninstall: (payload: { libraryDir: string; gameId: string }) => Promise<{ ok: boolean; message?: string }>;
     verify: (payload: { libraryDir: string; gameId: string }) => Promise<{ ok: boolean; message?: string }>;
+    openFolder?: (payload: { libraryDir: string; gameId: string }) => Promise<{ ok: boolean; message?: string }>;
+    createShortcut?: (payload: { libraryDir: string; gameId: string; title: string }) => Promise<{ ok: boolean; path?: string; message?: string }>;
     onProgress: (callback: (progress: InstallProgress) => void) => () => void;
   };
   launchGame: (payload: LaunchGamePayload) => Promise<LaunchResult>;

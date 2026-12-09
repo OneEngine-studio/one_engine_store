@@ -22,7 +22,18 @@ export interface Config {
   /** "Continue with Google": an OAuth client of type Desktop app from Google Cloud. Both empty = the button is hidden. */
   googleClientId: string;
   googleClientSecret: string;
+  /** Optional Nakama server for unified Google Sign-In (/v2/account/authenticate/google). */
+  nakamaUrl: string;
+  nakamaServerKey: string;
+  /** Built-in web admin / game publisher portal credentials. */
+  adminUsername: string;
+  adminPassword: string;
   logLevel: string;
+  /** Stripe Checkout for coin packs (payments.ts). Both empty = buying is off. sk_test_ until going live. */
+  stripeSecretKey: string;
+  stripeWebhookSecret: string;
+  /** Stripe's API address; only a local test may change it (refused in production). */
+  stripeApiUrl: string;
 }
 
 export const DEV_DEFAULTS = {
@@ -58,7 +69,14 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     passwordCost: Number(env.PASSWORD_COST ?? 64 * 1024),
     googleClientId: (env.GOOGLE_CLIENT_ID ?? '').trim(),
     googleClientSecret: (env.GOOGLE_CLIENT_SECRET ?? '').trim(),
+    nakamaUrl: (env.NAKAMA_URL ?? '').trim().replace(/\/+$/, ''),
+    nakamaServerKey: (env.NAKAMA_SERVER_KEY ?? '').trim(),
+    adminUsername: (env.ADMIN_USERNAME ?? 'admin').trim() || 'admin',
+    adminPassword: env.ADMIN_PASSWORD ?? 'admin123',
     logLevel: env.LOG_LEVEL ?? 'info',
+    stripeSecretKey: (env.STRIPE_SECRET_KEY ?? '').trim(),
+    stripeWebhookSecret: (env.STRIPE_WEBHOOK_SECRET ?? '').trim(),
+    stripeApiUrl: (env.STRIPE_API_URL ?? 'https://api.stripe.com').trim().replace(/\/+$/, ''),
     corsOrigins: (env.CORS_ORIGINS ?? 'http://localhost:1420').split(',').map((s) => s.trim()).filter(Boolean),
   };
 
@@ -80,6 +98,15 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     if (!!cfg.googleClientId !== !!cfg.googleClientSecret) {
       problems.push('GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together');
     }
+    if (!!cfg.nakamaUrl !== !!cfg.nakamaServerKey) {
+      problems.push('NAKAMA_URL and NAKAMA_SERVER_KEY must be set together');
+    }
+    if (!!cfg.stripeSecretKey !== !!cfg.stripeWebhookSecret) {
+      problems.push('STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET must be set together');
+    }
+    if (cfg.stripeSecretKey && !/^(sk|rk)_(test|live)_/.test(cfg.stripeSecretKey)) problems.push('STRIPE_SECRET_KEY is not a Stripe secret key');
+    if (cfg.stripeApiUrl !== 'https://api.stripe.com') problems.push('STRIPE_API_URL must not be changed in production');
+    if (cfg.stripeSecretKey && !cfg.publicBaseUrl) problems.push('PUBLIC_BASE_URL is required for Stripe (the return page)');
     if (cfg.passwordCost < MIN_PASSWORD_COST) problems.push('PASSWORD_COST is too low for production');
     if (problems.length) throw new Error(`Unsafe production config:\n- ${problems.join('\n- ')}`);
   }

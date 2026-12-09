@@ -19,16 +19,16 @@ interface CategoryCarouselProps {
   onSelect: (id: string) => void;
 }
 
-// The light stays in the red family; each card leans a little warmer or cooler.
+// Ambient glow stays within the signal-orange / amber spectrum.
 const GLOW_RGB: Record<Icon3DKind, string> = {
-  controller: '187, 59, 59',
-  rocket: '200, 72, 72',
-  target: '176, 52, 76',
-  puzzle: '208, 96, 76',
-  gear: '190, 88, 100',
-  user: '198, 62, 98',
-  trophy: '196, 84, 84',
-  bolt: '210, 70, 60',
+  controller: '255, 106, 19',
+  rocket: '255, 138, 61',
+  target: '230, 95, 30',
+  puzzle: '255, 178, 36',
+  gear: '214, 104, 42',
+  user: '255, 128, 56',
+  trophy: '255, 166, 48',
+  bolt: '255, 106, 19',
 };
 const glowOf = (kind: Icon3DKind): [string, string] => [`rgba(${GLOW_RGB[kind]}, 0.26)`, `rgba(${GLOW_RGB[kind]}, 0.09)`];
 
@@ -115,7 +115,7 @@ export const CategoryCarousel: React.FC<CategoryCarouselProps> = ({ items, selec
                 tabIndex={selected ? 0 : -1}
                 onClick={() => choose(i)}
                 aria-label={`${it.label}, ${it.count} ${it.count === 1 ? 'game' : 'games'}`}
-                className="absolute inset-0 z-10 cursor-default rounded-[26px] focus-visible:outline-offset-[-3px]"
+                className="absolute inset-0 z-10 cursor-pointer rounded-[26px] focus-visible:outline-offset-[-3px]"
               />
               <div className="absolute inset-0 bg-[radial-gradient(80%_80%_at_85%_10%,rgba(255,138,61,0.30),transparent_65%)] pointer-events-none" />
 

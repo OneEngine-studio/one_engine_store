@@ -18,7 +18,7 @@ const Chip: React.FC<{ item: TimelineItem }> = ({ item }) => (
   <button
     type="button"
     onClick={item.onClick}
-    className="group inline-flex items-center gap-3 h-14 pl-2 pr-6 rounded-full bg-bg-card border border-white/[0.07] hover:border-accent/50 cursor-default transition-surface active:scale-[0.98] min-w-0"
+    className="group inline-flex items-center gap-3 h-14 pl-2 pr-6 rounded-full bg-bg-card border border-white/[0.07] hover:border-accent/50 cursor-pointer transition-surface active:scale-[0.98] min-w-0"
   >
     <span className="w-10 h-10 rounded-full overflow-hidden bg-black shrink-0 ring-1 ring-white/10">
       {item.cover && <img src={item.cover} alt="" className="w-full h-full object-cover" draggable={false} />}

@@ -37,7 +37,7 @@ export const PlayCalendar: React.FC<PlayCalendarProps> = ({ playedDays }) => {
           type="button"
           onClick={() => shift(-1)}
           aria-label="Previous month"
-          className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-cream hover:bg-white/[0.06] cursor-default transition-surface active:scale-[0.97]"
+          className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-cream hover:bg-white/[0.06] cursor-pointer transition-surface active:scale-[0.97]"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
@@ -48,7 +48,7 @@ export const PlayCalendar: React.FC<PlayCalendarProps> = ({ playedDays }) => {
           type="button"
           onClick={() => shift(1)}
           aria-label="Next month"
-          className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-cream hover:bg-white/[0.06] cursor-default transition-surface active:scale-[0.97]"
+          className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-cream hover:bg-white/[0.06] cursor-pointer transition-surface active:scale-[0.97]"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
