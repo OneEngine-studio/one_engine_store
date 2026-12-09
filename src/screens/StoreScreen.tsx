@@ -1,285 +1,622 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Search,
+  Gift,
+  Heart,
+  ChevronLeft,
+  ChevronRight,
+  WifiOff,
+  RefreshCw,
+  Check,
+  Play,
+  Sparkles,
+  Newspaper,
+} from 'lucide-react';
 import { useStore } from '../store/useStore';
-import { Cartridge } from '../components/ui/Cartridge';
-import { StatsCard } from '../components/ui/StatsCard';
-import { Timeline } from '../components/ui/Timeline';
-import { Shelf } from '../components/ui/Shelf';
-import { FocusCarousel } from '../components/ui/FocusCarousel';
+import { EpicGameCard } from '../components/store/EpicGameCard';
+import { BrowseView } from '../components/store/BrowseView';
+import { NewsView } from '../components/store/NewsView';
 import { Skeleton } from '../components/ui/Skeleton';
-import { CategoryCarousel, CategoryItem } from '../components/ui/CategoryCarousel';
-import { Icon3D, type Icon3DKind } from '../components/ui/Icon3D';
-import { ChevronRight, Search, Clock, WifiOff, Flame, Gamepad2, Download, Heart } from 'lucide-react';
+import { Icon3D } from '../components/ui/Icon3D';
+import { STORE_NEWS, UPCOMING_SHOWCASES, type UpcomingShowcase } from '../lib/storeShowcase';
+import type { Game, StoreSubTab } from '../types/store';
 
-const CATEGORIES: Array<{ id: string; label: string; kind: Icon3DKind; words: string[] }> = [
-  { id: 'action', label: 'Action', kind: 'rocket', words: ['action', 'shooter', 'fps', 'survival', 'adventure'] },
-  { id: 'strategy', label: 'Strategy', kind: 'target', words: ['strategy', 'tactical', 'management', 'logistics'] },
-  { id: 'puzzle', label: 'Puzzle', kind: 'puzzle', words: ['puzzle', 'relax', 'cozy', 'casual'] },
-  { id: 'sim', label: 'Simulation', kind: 'gear', words: ['simulation', 'builder', 'sandbox', 'crafting'] },
-  { id: 'social', label: 'Multiplayer', kind: 'user', words: ['co-op', 'multiplayer', 'online', 'social'] },
-];
+type HeroEntry =
+  | { kind: 'game'; game: Game }
+  | { kind: 'upcoming'; item: UpcomingShowcase };
+
+const HERO_INTERVAL_MS = 7000;
 
 export const StoreScreen: React.FC = () => {
   const {
     games,
+    storeSubTab,
+    setStoreSubTab,
     navigate,
     searchQuery,
     setSearchQuery,
     currentUser,
-    downloads,
+    cartIds,
     catalogStatus,
     catalogError,
     refreshCatalog,
     launchGame,
-    stopGame,
     startDownload,
+    purchaseGame,
+    toggleFavorite,
+    addToCart,
     gamesEnabled,
     runningGameId,
+    addToast,
   } = useStore();
 
-  const [categoryId, setCategoryId] = useState('all');
+  const [heroIdx, setHeroIdx] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
+  const [heroTick, setHeroTick] = useState(0);
+  const carouselRef = useRef<HTMLDivElement>(null);
 
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const heroEntries: HeroEntry[] = [
+    ...games.slice(0, 3).map((game): HeroEntry => ({ kind: 'game', game })),
+    ...UPCOMING_SHOWCASES.map((item): HeroEntry => ({ kind: 'upcoming', item })),
+  ].slice(0, 5);
 
-  const gameWords = (g: (typeof games)[number]) => g.tags.concat(g.genre ?? '').map((t) => t.toLowerCase());
-  const inCategory = (g: (typeof games)[number], words: string[]) => gameWords(g).some((t) => words.some((w) => t.includes(w)));
-  const categoryItems: CategoryItem[] = [
-    { id: 'all', label: 'All games', count: games.length, kind: 'controller' },
-    ...CATEGORIES.map((c) => ({ id: c.id, label: c.label, kind: c.kind, count: games.filter((g) => inCategory(g, c.words)).length })).filter((c) => c.count > 0),
+  const safeHeroIdx = heroEntries.length > 0 ? heroIdx % heroEntries.length : 0;
+  const activeHero = heroEntries[safeHeroIdx];
+
+  // Auto-advance Epic hero carousel (pauses on hover/focus or reduced motion)
+  useEffect(() => {
+    if (storeSubTab !== 'discover' || heroPaused || heroEntries.length <= 1) return;
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = setInterval(() => {
+      setHeroIdx((i) => (i + 1) % heroEntries.length);
+      setHeroTick((t) => t + 1);
+    }, HERO_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [storeSubTab, heroPaused, heroEntries.length]);
+
+  const scrollRow = (dir: -1 | 1) => {
+    carouselRef.current?.scrollBy({ left: dir * 520, behavior: 'smooth' });
+  };
+
+  const freeGames = games.filter((g) => g.price === 'FREE');
+  const wishlistCount = games.filter((g) => g.isFavorite).length;
+  const cartCount = cartIds.filter((id) => !currentUser.ownedGameIds.includes(id)).length;
+  const topPlayed = [...games].sort((a, b) => (b.playHours || 0) - (a.playHours || 0)).slice(0, 4);
+
+  const subTabs: Array<{ id: StoreSubTab; label: string }> = [
+    { id: 'discover', label: 'Discover' },
+    { id: 'browse', label: 'Browse' },
+    { id: 'news', label: 'News' },
   ];
-  const category = CATEGORIES.find((c) => c.id === categoryId);
-
-  const q = searchQuery.toLowerCase();
-  const searched = (category ? games.filter((g) => inCategory(g, category.words)) : games)
-    .filter((g) => !searchQuery || g.title.toLowerCase().includes(q) || g.tags.some((t) => t.toLowerCase().includes(q)));
-
-  const shelfGames = searched;
-
-  const owned = games.filter((g) => currentUser.ownedGameIds.includes(g.id));
-  const wishlisted = games.filter((g) => g.isFavorite);
-  const activeDownload = downloads.find((d) => d.status === 'DOWNLOADING');
-  const onBench = owned.filter((g) => g.installed).slice(0, 5);
-  const spotlight = shelfGames[0];
-  // The ring fills toward the next play-time milestone, so it always means hours played.
-  const totalHours = +owned.reduce((h, g) => h + g.playHours, 0).toFixed(1);
-  const nextMilestone = [10, 25, 50, 100, 250, 500, 1000].find((m) => m > totalHours) ?? Math.ceil((totalHours + 1) / 1000) * 1000;
-  const timeline = owned.filter((g) => g.playHours > 0).sort((x, y) => y.playHours - x.playHours).slice(0, 4);
-
-  const cartProps = (g: (typeof games)[number]) => ({
-    game: g,
-    running: runningGameId === g.id,
-    progress: downloads.find((d) => d.gameId === g.id && d.status === 'DOWNLOADING')?.progress,
-    onOpen: () => navigate('game-detail', g.id),
-    onPlay: () => launchGame(g.id),
-    onStop: () => stopGame(g.id),
-    onInstall: () => startDownload(g.id),
-    actionsDisabled: !gamesEnabled,
-  });
 
   return (
-    <div className="p-8 space-y-10 max-w-7xl mx-auto w-full">
-      {searchQuery && (
-        <div className="flex items-center justify-between p-4 rounded-card bg-bg-card border border-white/[0.07]">
-          <div className="flex items-center gap-2 text-xs text-slate-300">
-            <Search className="w-4 h-4 text-accent" />
-            <span>Results for "{searchQuery}" ({searched.length} found)</span>
-          </div>
-          <button onClick={() => setSearchQuery('')} className="text-xs text-accent hover:underline cursor-default font-medium">
-            Clear filter
-          </button>
-        </div>
-      )}
-
-      {catalogStatus === 'error' && (
-        <div className="flex items-center justify-between gap-4 p-4 rounded-card bg-bg-card border border-warning/30">
-          <div className="flex items-center gap-3 text-xs text-slate-300">
-            <WifiOff className="w-4 h-4 text-warning shrink-0" />
-            <span>{catalogError || 'The game catalog could not be loaded.'}</span>
-          </div>
-          <button onClick={refreshCatalog} className="text-xs text-accent hover:underline cursor-default font-medium shrink-0">
-            Try again
-          </button>
-        </div>
-      )}
-
-      {catalogStatus === 'ready' && games.length === 0 && (
-        <div className="p-6 rounded-card bg-bg-card border border-white/[0.07] text-xs text-slate-400">
-          No games are published on this service yet.
-        </div>
-      )}
-
-      {/* Spotlight banner + statistics */}
-      <section className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-6">
-        <div className={`relative overflow-hidden rounded-[28px] bg-bg-card border border-white/[0.06] shadow-card flex animate-soft-enter ${spotlight ? 'min-h-[320px]' : ''}`}>
-          {spotlight?.coverImage && (
-            <img src={spotlight.coverImage} alt="" draggable={false} className="absolute inset-0 w-full h-full object-cover" />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#1B2028] via-[#1B2028]/85 to-[#1B2028]/10" />
-          {!spotlight?.coverImage && (
-            <>
-              <div className="absolute inset-0 bg-[radial-gradient(60%_90%_at_85%_40%,rgba(255,138,61,0.28),transparent_70%)] pointer-events-none" />
-              <Icon3D kind={spotlight ? 'controller' : 'rocket'} className="hidden md:block absolute right-12 top-1/2 -translate-y-1/2 w-44 h-auto pointer-events-none" />
-            </>
-          )}
-          <div className="relative p-8 flex flex-col justify-between gap-6 max-w-lg">
-            <div>
-              <p className="text-sm text-slate-300">
-                {greeting}, <span className="font-semibold text-cream">{currentUser.callsign}</span>
-              </p>
-              {spotlight ? (
-                <>
-                  <span className="mt-5 inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-amber text-on-accent text-xs font-semibold">
-                    <Flame className="w-3.5 h-3.5 text-accent" /> Popular
-                  </span>
-                  <h1 className="mt-3 font-display text-[56px] text-cream leading-[1.05]">{spotlight.title}</h1>
-                  <p className="mt-2 text-sm text-slate-300 leading-relaxed line-clamp-3">{spotlight.description || spotlight.tagline}</p>
-                </>
-              ) : (
-                <>
-                  <h1 className="mt-4 font-display text-[56px] text-cream leading-[1.05]">Welcome to OneEngine</h1>
-                  <p className="mt-2 text-sm text-slate-300 leading-relaxed max-w-sm">
-                    {catalogStatus === 'error'
-                      ? "We can't reach the store right now. Your account and settings still work."
-                      : 'New games appear here the moment they are published. Sign in to keep your library and stats in sync.'}
-                  </p>
-                </>
-              )}
+    <div className="w-full min-h-full">
+      {/* Epic-style Sticky Store Sub-Header */}
+      <div className="sticky top-0 z-20 bg-bg-panel/90 backdrop-blur-md border-b border-white/[0.06] px-8 py-3">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-6">
+            {/* Inline store search */}
+            <div className="relative w-52 sm:w-64">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  if (e.target.value.trim() && storeSubTab !== 'browse') {
+                    setStoreSubTab('browse');
+                  }
+                }}
+                aria-label="Search store"
+                placeholder="Search store"
+                className="w-full bg-white/[0.06] hover:bg-white/[0.09] focus:bg-white/[0.1] border border-white/[0.06] focus:border-accent rounded-full pl-9 pr-3.5 py-1.5 text-xs text-cream placeholder-slate-400 outline-none transition-surface select-text"
+              />
             </div>
-            {spotlight && (
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  onClick={() => navigate('game-detail', spotlight.id)}
-                  className="btn-caps h-11 px-7 rounded-full bg-accent hover:bg-accent-hover text-on-accent shadow-glow cursor-default active:scale-[0.97] transition-[background-color,transform] duration-200"
-                >
-                  View game
-                </button>
-                {spotlight.tags.slice(0, 2).map((t) => (
-                  <span key={t} className="h-8 px-3 inline-flex items-center rounded-full bg-black/30 border border-white/10 text-xs text-slate-200">
-                    {t}
-                  </span>
-                ))}
-              </div>
-            )}
+
+            {/* Discover / Browse / News */}
+            <nav aria-label="Store sections" className="flex items-center gap-1">
+              {subTabs.map((t) => {
+                const active = storeSubTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setStoreSubTab(t.id)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-surface cursor-pointer ${
+                      active ? 'text-white bg-white/[0.10]' : 'text-slate-400 hover:text-cream hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </nav>
           </div>
-        </div>
 
-        <StatsCard
-          title="Your stats"
-          totalLabel="Total play time"
-          total={`${totalHours.toLocaleString()} HRS`}
-          fill={totalHours / nextMilestone}
-          caption={`Next: ${nextMilestone} hrs`}
-          items={[
-            { label: 'Library', value: String(owned.length), icon: <Gamepad2 className="w-4 h-4" />, onClick: () => navigate('library') },
-            {
-              label: 'Downloads',
-              value: activeDownload ? `${Math.round(activeDownload.progress)}%` : '0',
-              icon: <Download className="w-4 h-4" />,
-              onClick: () => navigate('downloads'),
-            },
-            { label: 'Wishlist', value: String(wishlisted.length), icon: <Heart className="w-4 h-4" />, onClick: () => navigate('library') },
-          ]}
-        />
-      </section>
-
-      {/* While the catalog loads: the shape of what is coming, not an empty page */}
-      {catalogStatus === 'loading' && games.length === 0 && (
-        <section className="space-y-5" role="status" aria-label="Loading games">
-          <Skeleton className="h-7 w-40 rounded-full" />
-          <div className="flex gap-3.5 overflow-hidden">
-            <Skeleton className="h-[190px] w-[340px] shrink-0 rounded-[26px]" />
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-[190px] w-[136px] shrink-0 rounded-[26px]" />
-            ))}
-          </div>
-          <Skeleton className="h-7 w-48 rounded-full" />
-          <div className="flex gap-3.5 overflow-hidden">
-            <Skeleton className="h-[270px] w-[400px] shrink-0 rounded-[26px]" />
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-[270px] w-[132px] shrink-0 rounded-[26px]" />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Categories */}
-      {games.length > 0 && (
-        <section className="space-y-5">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-3xl text-cream">Categories</h2>
-            {categoryId !== 'all' && (
-              <button onClick={() => setCategoryId('all')} className="text-xs text-accent hover:underline cursor-default font-medium">
-                Clear category
-              </button>
-            )}
-          </div>
-          <CategoryCarousel items={categoryItems} selectedId={categoryId} onSelect={setCategoryId} />
-        </section>
-      )}
-
-      {/* Play timeline */}
-      {timeline.length > 0 && (
-        <section className="space-y-6">
-          <h2 className="font-display text-3xl text-cream text-center">Your play timeline</h2>
-          <Timeline
-            head={<Clock className="w-5 h-5" />}
-            headLabel="Most played"
-            items={timeline.map((g) => ({
-              id: g.id,
-              title: g.title,
-              meta: `${g.playHours}h logged`,
-              cover: g.coverImage,
-              onClick: () => navigate('game-detail', g.id),
-            }))}
-          />
-        </section>
-      )}
-
-      {/* On the bench */}
-      {onBench.length > 0 && (
-        <section className="space-y-5">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-3xl text-cream">On the bench</h2>
-            <button onClick={() => navigate('library')} className="text-xs text-slate-400 hover:text-white flex items-center gap-1 cursor-default">
-              Open library <ChevronRight className="w-4 h-4" />
+          <div className="hidden md:flex items-center gap-4 text-xs">
+            <button
+              type="button"
+              onClick={() => navigate('wishlist')}
+              className="text-slate-300 hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <span>Wishlist</span>
+              {wishlistCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-white/10 text-[11px] font-semibold tabular-nums">
+                  {wishlistCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('cart')}
+              className="text-slate-300 hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <span>Cart</span>
+              {cartCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-accent text-on-accent text-[11px] font-bold tabular-nums">
+                  {cartCount}
+                </span>
+              )}
             </button>
           </div>
-          <Shelf items={onBench} itemWidth={188} render={(g) => (
-            <Cartridge {...cartProps(g)} caption={g.playHours > 0 ? `${g.playHours}h logged` : 'Not played yet'} />
-          )} />
-        </section>
-      )}
-
-      {/* Featured shelf */}
-      {games.length > 0 && (
-      <section className="space-y-5">
-        <div>
-          <h2 className="font-display text-3xl text-cream">{category ? `${category.label} games` : 'New games'}</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            {shelfGames.length === 0 ? (searchQuery ? 'No games match your search.' : 'No games in this category yet.') : `${shelfGames.length} ${shelfGames.length === 1 ? 'game' : 'games'}${category ? '' : ' in the catalog'}`}
-          </p>
         </div>
-        <FocusCarousel
-          games={shelfGames}
-          running={runningGameId}
-          actionsDisabled={!gamesEnabled}
-          glow={false}
-          captionFor={(g) => {
-            if (owned.some((o) => o.id === g.id)) return 'In your library';
-            return typeof g.price === 'number'
-              ? `$${(g.discountPercent ? g.price * (1 - g.discountPercent / 100) : g.price).toFixed(2)}`
-              : String(g.price ?? '');
-          }}
-          actionLabel={(g) => (runningGameId === g.id ? 'Stop' : g.installed && !g.updateAvailable ? 'Play' : g.installed ? 'Update' : 'Install')}
-          onOpen={(g) => navigate('game-detail', g.id)}
-          onAction={(g) => {
-            if (runningGameId === g.id) stopGame(g.id);
-            else if (g.installed && !g.updateAvailable) launchGame(g.id);
-            else startDownload(g.id);
-          }}
-        />
-      </section>
-      )}
+      </div>
+
+      <div className="p-8 space-y-10 max-w-7xl mx-auto w-full">
+        {catalogStatus === 'error' && (
+          <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-2xl bg-bg-card border border-warning/30">
+            <div className="flex items-center gap-3 text-xs text-slate-300">
+              <WifiOff className="w-4 h-4 text-warning shrink-0" />
+              <span>{catalogError || 'The game catalog could not be loaded.'}</span>
+            </div>
+            <button
+              type="button"
+              onClick={refreshCatalog}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-xs text-accent font-semibold cursor-pointer transition-surface shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Try again
+            </button>
+          </div>
+        )}
+
+        {storeSubTab === 'browse' && <BrowseView />}
+        {storeSubTab === 'news' && <NewsView />}
+
+        {storeSubTab === 'discover' && (
+          <>
+            {/* Loading skeleton */}
+            {catalogStatus === 'loading' && games.length === 0 ? (
+              <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_240px] gap-4">
+                <Skeleton className="h-[420px] rounded-2xl" />
+                <div className="space-y-2.5">
+                  {[0, 1, 2, 3].map((i) => (
+                    <Skeleton key={i} className="h-[96px] rounded-xl" />
+                  ))}
+                </div>
+              </div>
+            ) : (
+              /* Epic Signature 2-Column Hero Showcase */
+              activeHero && (
+                <section
+                  aria-label="Featured spotlight"
+                  onMouseEnter={() => setHeroPaused(true)}
+                  onMouseLeave={() => setHeroPaused(false)}
+                  onFocus={() => setHeroPaused(true)}
+                  onBlur={() => setHeroPaused(false)}
+                  className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_248px] gap-4 items-stretch"
+                >
+                  {/* Main Widescreen Hero Stage */}
+                  <div className="relative min-h-[400px] lg:min-h-[440px] rounded-[20px] overflow-hidden bg-bg-card border border-white/[0.07] shadow-card flex flex-col justify-end">
+                    {activeHero.kind === 'game' ? (
+                      <>
+                        {activeHero.game.heroBanner || activeHero.game.coverImage ? (
+                          <img
+                            key={activeHero.game.id}
+                            src={activeHero.game.heroBanner || activeHero.game.coverImage}
+                            alt=""
+                            draggable={false}
+                            className="absolute inset-0 w-full h-full object-cover object-center animate-soft-enter"
+                          />
+                        ) : (
+                          <div className="absolute inset-0 bg-[radial-gradient(75%_90%_at_75%_25%,rgba(255,106,19,0.34),#22242C_60%,#141418)]">
+                            <Icon3D kind="controller" className="absolute right-12 top-1/2 -translate-y-1/2 w-48 h-auto opacity-90" />
+                          </div>
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#0E0E12] via-[#0E0E12]/55 to-transparent" />
+                        <div className="absolute inset-0 bg-gradient-to-r from-[#0E0E12]/90 via-[#0E0E12]/45 to-transparent" />
+
+                        <div className="relative p-8 max-w-xl space-y-4">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent text-on-accent text-[11px] font-bold uppercase tracking-[0.08em]">
+                            <Sparkles className="w-3 h-3" />
+                            {activeHero.game.price === 'FREE' ? 'Free Now' : 'Featured'}
+                          </span>
+                          <h1 className="font-display text-5xl sm:text-[56px] text-white leading-[0.98] drop-shadow">
+                            {activeHero.game.title}
+                          </h1>
+                          <p className="text-sm text-slate-200 leading-relaxed line-clamp-2">
+                            {activeHero.game.description || activeHero.game.tagline}
+                          </p>
+
+                          <div className="flex flex-wrap items-center gap-3 pt-1">
+                            {(() => {
+                              const g = activeHero.game;
+                              const owned = currentUser.ownedGameIds.includes(g.id);
+                              const running = runningGameId === g.id;
+                              if (owned && g.installed && gamesEnabled) {
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={() => launchGame(g.id)}
+                                    disabled={running}
+                                    className="btn-caps h-11 px-7 rounded-xl bg-accent hover:bg-accent-hover text-on-accent shadow-glow inline-flex items-center gap-2 cursor-pointer active:scale-[0.98] transition-surface"
+                                  >
+                                    <Play className="w-4 h-4 fill-current" /> {running ? 'Playing' : 'Play Now'}
+                                  </button>
+                                );
+                              }
+                              if (owned && gamesEnabled) {
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={() => startDownload(g.id)}
+                                    className="btn-caps h-11 px-7 rounded-xl bg-accent hover:bg-accent-hover text-on-accent shadow-glow cursor-pointer active:scale-[0.98] transition-surface"
+                                  >
+                                    Install Now
+                                  </button>
+                                );
+                              }
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => (g.price === 'FREE' && gamesEnabled ? void purchaseGame(g.id) : navigate('game-detail', g.id))}
+                                  className="btn-caps h-11 px-7 rounded-xl bg-white hover:bg-slate-100 text-[#101014] shadow-md cursor-pointer active:scale-[0.98] transition-surface"
+                                >
+                                  {g.price === 'FREE' ? 'Get Free' : `Buy $${Number(g.price).toFixed(2)}`}
+                                </button>
+                              );
+                            })()}
+
+                            <button
+                              type="button"
+                              onClick={() => navigate('game-detail', activeHero.game.id)}
+                              className="h-11 px-5 rounded-xl bg-white/[0.10] hover:bg-white/[0.16] backdrop-blur border border-white/15 text-xs font-semibold text-white cursor-pointer transition-surface"
+                            >
+                              Learn More
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => toggleFavorite(activeHero.game.id)}
+                              aria-pressed={activeHero.game.isFavorite}
+                              className={`h-11 px-4 rounded-xl backdrop-blur border text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-surface ${
+                                activeHero.game.isFavorite
+                                  ? 'bg-accent/20 border-accent text-accent'
+                                  : 'bg-black/40 hover:bg-black/60 border-white/15 text-white'
+                              }`}
+                            >
+                              <Heart className={`w-4 h-4 ${activeHero.game.isFavorite ? 'fill-current' : ''}`} />
+                              {activeHero.game.isFavorite ? 'In Wishlist' : 'Add to Wishlist'}
+                            </button>
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div
+                          className="absolute inset-0"
+                          style={{
+                            background: `radial-gradient(85% 95% at 80% 20%, rgba(255, 106, 19, 0.28), ${activeHero.item.accentFrom} 55%, ${activeHero.item.accentTo})`,
+                          }}
+                        />
+                        <Icon3D
+                          kind={activeHero.item.id === 'iron-meridian' ? 'rocket' : activeHero.item.id === 'ashfall-convoy' ? 'target' : 'bolt'}
+                          className="hidden sm:block absolute right-14 top-1/2 -translate-y-1/2 w-52 h-auto opacity-90 pointer-events-none"
+                        />
+                        <div className="relative p-8 max-w-xl space-y-4">
+                          <span className="inline-flex items-center px-3 py-1 rounded-full bg-white/15 backdrop-blur text-cream text-[11px] font-semibold uppercase tracking-[0.08em]">
+                            {activeHero.item.badge} · {activeHero.item.windowLabel}
+                          </span>
+                          <h1 className="font-display text-5xl sm:text-[56px] text-white leading-[0.98]">
+                            {activeHero.item.title}
+                          </h1>
+                          <p className="text-sm text-slate-200 leading-relaxed">{activeHero.item.tagline}</p>
+                          <div className="flex flex-wrap items-center gap-3 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => addToast(`${activeHero.item.title} releases ${activeHero.item.windowLabel}. We'll notify you on launch.`, 'info')}
+                              className="btn-caps h-11 px-6 rounded-xl bg-white hover:bg-slate-100 text-[#101014] cursor-pointer transition-surface"
+                            >
+                              Notify Me
+                            </button>
+                            {activeHero.item.tags.map((tag) => (
+                              <span key={tag} className="px-3 py-1 rounded-full bg-black/35 border border-white/10 text-xs text-slate-200">
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Epic Right-Hand Vertical Hero Selector Rail */}
+                  <div className="flex lg:flex-col gap-2 overflow-x-auto lg:overflow-visible no-scrollbar">
+                    {heroEntries.map((entry, idx) => {
+                      const active = idx === safeHeroIdx;
+                      const key = entry.kind === 'game' ? entry.game.id : entry.item.id;
+                      const title = entry.kind === 'game' ? entry.game.title : entry.item.title;
+                      const cover = entry.kind === 'game' ? entry.game.coverImage : '';
+                      const sub = entry.kind === 'game' ? (entry.game.price === 'FREE' ? 'Free Now' : `$${entry.game.price}`) : entry.item.badge;
+
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => {
+                            setHeroIdx(idx);
+                            setHeroTick((t) => t + 1);
+                          }}
+                          aria-pressed={active}
+                          className={`relative overflow-hidden flex items-center gap-3 p-2.5 rounded-xl text-left transition-surface cursor-pointer min-w-[200px] lg:min-w-0 flex-1 border ${
+                            active
+                              ? 'bg-white/[0.10] border-white/20 text-white'
+                              : 'bg-bg-card/60 border-transparent hover:bg-white/[0.06] text-slate-300'
+                          }`}
+                        >
+                          {/* Animated progress sweep across the active Epic hero tile */}
+                          {active && !heroPaused && (
+                            <span
+                              key={`${safeHeroIdx}-${heroTick}`}
+                              aria-hidden="true"
+                              className="absolute inset-y-0 left-0 bg-accent/15 pointer-events-none"
+                              style={{
+                                width: '100%',
+                                transformOrigin: 'left',
+                                animation: `epicHeroSweep ${HERO_INTERVAL_MS}ms linear forwards`,
+                              }}
+                            />
+                          )}
+                          <span className="relative z-10 w-11 h-14 rounded-lg overflow-hidden bg-[#18181E] border border-white/10 shrink-0 flex items-center justify-center">
+                            {cover ? (
+                              <img src={cover} alt="" className="w-full h-full object-cover" />
+                            ) : (
+                              <Icon3D
+                                kind={entry.kind === 'upcoming' && entry.item.id === 'iron-meridian' ? 'rocket' : 'controller'}
+                                className="w-7 h-auto"
+                              />
+                            )}
+                          </span>
+                          <span className="relative z-10 min-w-0">
+                            <span className="block text-xs font-semibold truncate">{title}</span>
+                            <span className="block text-[11px] text-slate-400 truncate mt-0.5">{sub}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )
+            )}
+
+            {/* Discover Something New — Epic Portrait Carousel */}
+            {games.length > 0 && (
+              <section className="space-y-4">
+                <div className="flex items-center justify-between gap-4">
+                  <button
+                    type="button"
+                    onClick={() => setStoreSubTab('browse')}
+                    className="group inline-flex items-center gap-1.5 text-left cursor-pointer"
+                  >
+                    <h2 className="font-display text-3xl text-cream group-hover:text-white">Discover Something New</h2>
+                    <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-accent transition-transform group-hover:translate-x-0.5" />
+                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => scrollRow(-1)}
+                      aria-label="Scroll games left"
+                      className="w-8 h-8 rounded-full bg-bg-card border border-white/[0.08] hover:bg-white/[0.1] text-slate-300 hover:text-white flex items-center justify-center cursor-pointer transition-surface"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => scrollRow(1)}
+                      aria-label="Scroll games right"
+                      className="w-8 h-8 rounded-full bg-bg-card border border-white/[0.08] hover:bg-white/[0.1] text-slate-300 hover:text-white flex items-center justify-center cursor-pointer transition-surface"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div ref={carouselRef} className="flex gap-5 overflow-x-auto pb-2 no-scrollbar">
+                  {games.map((game) => (
+                    <div key={game.id} className="w-[196px] shrink-0">
+                      <EpicGameCard
+                        game={game}
+                        isOwned={currentUser.ownedGameIds.includes(game.id)}
+                        inCart={cartIds.includes(game.id)}
+                        onOpen={() => navigate('game-detail', game.id)}
+                        onToggleWishlist={() => toggleFavorite(game.id)}
+                        onAddToCart={() => addToCart(game.id)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Epic Signature "Free Games" Spotlight Strip */}
+            <section className="rounded-[22px] bg-bg-card border border-white/[0.07] p-6 space-y-5">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <span className="w-10 h-10 rounded-xl bg-accent/15 border border-accent/30 text-accent flex items-center justify-center">
+                    <Gift className="w-5 h-5" strokeWidth={1.75} />
+                  </span>
+                  <div>
+                    <h2 className="font-display text-2xl text-cream leading-none">Free Games</h2>
+                    <p className="text-xs text-slate-400 mt-1">Claim directly to your OneEngine account and keep forever.</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStoreSubTab('browse')}
+                  className="h-9 px-4 rounded-lg border border-white/15 hover:bg-white/[0.07] text-xs font-semibold text-cream cursor-pointer transition-surface"
+                >
+                  View More
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {freeGames.slice(0, 2).map((g) => {
+                  const owned = currentUser.ownedGameIds.includes(g.id);
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => navigate('game-detail', g.id)}
+                      className="group text-left rounded-2xl overflow-hidden bg-[#141418] border border-white/[0.06] hover:border-accent/50 transition-surface cursor-pointer flex flex-col"
+                    >
+                      <div className="relative h-44 w-full overflow-hidden">
+                        {g.coverImage ? (
+                          <img src={g.coverImage} alt="" className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]" />
+                        ) : (
+                          <div className="w-full h-full bg-bg-panel flex items-center justify-center">
+                            <Icon3D kind="controller" className="w-16 h-auto" />
+                          </div>
+                        )}
+                        <div className="absolute inset-x-0 bottom-0 py-1.5 bg-accent text-on-accent text-center text-[11px] font-extrabold uppercase tracking-[0.12em]">
+                          {owned ? 'In Your Library' : 'Free Now'}
+                        </div>
+                      </div>
+                      <div className="p-4 space-y-1">
+                        <h3 className="text-sm font-bold text-cream truncate">{g.title}</h3>
+                        <p className="text-xs text-slate-400">Free to claim · Verified Windows build</p>
+                      </div>
+                    </button>
+                  );
+                })}
+
+                {UPCOMING_SHOWCASES.slice(0, Math.max(1, 3 - freeGames.slice(0, 2).length)).map((u) => (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => addToast(`${u.title} is ${u.windowLabel}.`, 'info')}
+                    className="group text-left rounded-2xl overflow-hidden bg-[#141418] border border-white/[0.06] hover:border-white/20 transition-surface cursor-pointer flex flex-col"
+                  >
+                    <div
+                      className="relative h-44 w-full overflow-hidden flex items-center justify-center"
+                      style={{ background: `linear-gradient(145deg, ${u.accentFrom}, ${u.accentTo})` }}
+                    >
+                      <Icon3D kind={u.id === 'iron-meridian' ? 'rocket' : 'target'} className="w-20 h-auto opacity-85" />
+                      <div className="absolute inset-x-0 bottom-0 py-1.5 bg-black/80 text-slate-200 text-center text-[11px] font-bold uppercase tracking-[0.12em]">
+                        Coming Soon
+                      </div>
+                    </div>
+                    <div className="p-4 space-y-1">
+                      <h3 className="text-sm font-bold text-cream truncate">{u.title}</h3>
+                      <p className="text-xs text-slate-400">{u.windowLabel} · {u.developer}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            {/* Epic 3-Column Lists (Top Played | Free & Featured | Coming Soon) */}
+            <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {/* Column 1: Top Played */}
+              <div className="space-y-3 border-r-0 md:border-r md:border-white/[0.06] md:pr-5">
+                <h3 className="font-display text-xl text-cream">Top Played</h3>
+                <div className="space-y-2">
+                  {topPlayed.map((g) => {
+                    const owned = currentUser.ownedGameIds.includes(g.id);
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => navigate('game-detail', g.id)}
+                        className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-white/[0.05] text-left transition-surface cursor-pointer"
+                      >
+                        <span className="w-12 h-16 rounded-lg overflow-hidden bg-bg-card border border-white/10 shrink-0 flex items-center justify-center">
+                          {g.coverImage ? <img src={g.coverImage} alt="" className="w-full h-full object-cover" /> : <Icon3D kind="controller" className="w-7 h-auto" />}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-xs font-semibold text-cream truncate">{g.title}</span>
+                          <span className="block text-[11px] text-slate-400 mt-0.5 tabular-nums">
+                            {g.playHours > 0 ? `${g.playHours}h played` : owned ? 'In Library' : g.price === 'FREE' ? 'Free' : `$${g.price}`}
+                          </span>
+                        </span>
+                        {owned && <Check className="w-3.5 h-3.5 text-success shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Column 2: Latest News */}
+              <div className="space-y-3 border-r-0 md:border-r md:border-white/[0.06] md:pr-5">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display text-xl text-cream">Latest News</h3>
+                  <button
+                    type="button"
+                    onClick={() => setStoreSubTab('news')}
+                    className="text-[11px] text-accent hover:underline cursor-pointer"
+                  >
+                    All news
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {STORE_NEWS.slice(0, 3).map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => setStoreSubTab('news')}
+                      className="w-full flex items-start gap-3 p-2.5 rounded-xl hover:bg-white/[0.05] text-left transition-surface cursor-pointer"
+                    >
+                      <span className="w-9 h-9 rounded-lg bg-accent/15 text-accent flex items-center justify-center shrink-0 mt-0.5">
+                        <Newspaper className="w-4 h-4" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-xs font-semibold text-cream line-clamp-2 leading-snug">{n.title}</span>
+                        <span className="block text-[11px] text-slate-400 mt-0.5">{n.category} · {n.date}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Column 3: Upcoming Studio Releases */}
+              <div className="space-y-3">
+                <h3 className="font-display text-xl text-cream">Upcoming Releases</h3>
+                <div className="space-y-2">
+                  {UPCOMING_SHOWCASES.map((u) => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => addToast(`${u.title} — ${u.windowLabel}`, 'info')}
+                      className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-white/[0.05] text-left transition-surface cursor-pointer"
+                    >
+                      <span
+                        className="w-12 h-16 rounded-lg border border-white/10 shrink-0 flex items-center justify-center"
+                        style={{ background: `linear-gradient(145deg, ${u.accentFrom}, ${u.accentTo})` }}
+                      >
+                        <Icon3D kind={u.id === 'iron-meridian' ? 'rocket' : u.id === 'ashfall-convoy' ? 'target' : 'bolt'} className="w-7 h-auto" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xs font-semibold text-cream truncate">{u.title}</span>
+                        <span className="block text-[11px] text-slate-400 mt-0.5">{u.windowLabel}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
+          </>
+        )}
+      </div>
     </div>
   );
 };

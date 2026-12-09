@@ -132,6 +132,9 @@ const ROUTES = [
   ['POST', new RegExp(`^/v1/library/${ID}/claim$`), true, true],
   ['GET', new RegExp(`^/v1/products/${ID}/builds/latest[?]platform=win64$`), true, true],
   ['POST', /^\/v1\/launch-tickets$/, true, true],
+  // achievements and play time the game's server reported (read only)
+  ['GET', new RegExp(`^/v1/me/achievements[?]productId=${ID}$`), true, true],
+  ['GET', /^\/v1\/me\/playtime$/, true, true],
 ];
 const MAX_BODY_BYTES = 16 * 1024;
 
@@ -171,6 +174,8 @@ async function request({ path: route, method = 'GET', body } = {}) {
   return res;
 }
 
+let focusAppWindow = () => {};
+
 /**
  * Google sign-in: the browser step runs here, the code goes to the Platform API, and the tokens that come back
  * stay in this process like any other sign-in. The page only learns who signed in.
@@ -188,17 +193,20 @@ async function googleSignIn() {
   try {
     grant = await google.authorize({ clientId, openUrl: (url) => shell.openExternal(url) });
   } catch (err) {
+    focusAppWindow();
     return problem(0, err.code || 'google_error', err.message || 'Google sign-in did not finish.');
   }
 
   const res = await rawFetch(baseUrl, '/v1/auth/google', 'POST', grant, undefined, 20000);
+  focusAppWindow();
   if (res.status === 200 && res.data && res.data.accessToken && res.data.refreshToken) {
     return { status: 200, data: adopt(baseUrl, res.data) };
   }
   return res;
 }
 
-function registerPlatformIpc() {
+function registerPlatformIpc({ onFocusWindow } = {}) {
+  if (typeof onFocusWindow === 'function') focusAppWindow = onFocusWindow;
   const guarded = (handler) => (event, payload) =>
     isTrustedSender(event) ? handler(payload) : problem(0, 'forbidden', 'Request refused.');
 

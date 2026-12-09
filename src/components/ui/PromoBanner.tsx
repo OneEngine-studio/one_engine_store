@@ -14,7 +14,7 @@ export const PromoBanner: React.FC<PromoBannerProps> = ({ text, action, onAction
     <button
       type="button"
       onClick={onAction}
-      className="relative shrink-0 self-start sm:self-auto h-11 px-6 rounded-full bg-[#0A0A0A] text-cream text-sm font-semibold cursor-default transition-[transform,background-color] hover:bg-black active:scale-[0.97]"
+      className="relative shrink-0 self-start sm:self-auto h-11 px-6 rounded-full bg-[#0A0A0A] text-cream text-sm font-semibold cursor-pointer transition-[transform,background-color] hover:bg-black active:scale-[0.97]"
     >
       {action}
     </button>

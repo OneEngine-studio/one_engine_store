@@ -1,5 +1,4 @@
-// The payments token expiry hint: read without re-verifying (the token arrives over TLS from our
-// own service), but an implausible expiry must fall back to the short default.
+// The payments bridge: only listed Platform API routes, rebuilt bodies, and Stripe's hosted page.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -28,29 +27,16 @@ Module._load = function (request, ...rest) {
   return originalLoad.call(this, request, ...rest);
 };
 
-const { jwtExpiry } = require('../electron/payments.cjs');
-
-const tokenWithExp = (exp) => `h.${Buffer.from(JSON.stringify({ exp })).toString('base64url')}.s`;
-
-test('jwtExpiry trusts a near-future exp and rejects implausible ones', () => {
-  const soon = Math.floor(Date.now() / 1000) + 600;
-  assert.equal(jwtExpiry(tokenWithExp(soon)), soon * 1000);
-  // No exp, past exp (still returned as-is; the caller treats past as expired) and garbage.
-  assert.equal(jwtExpiry('h.' + Buffer.from('{}').toString('base64url') + '.s'), 0);
-  assert.equal(jwtExpiry('not-a-jwt'), 0);
-  // Absurdly far ahead (> 24 h) is not trusted.
-  const far = Math.floor(Date.now() / 1000) + 365 * 24 * 3600;
-  assert.equal(jwtExpiry(tokenWithExp(far)), 0);
-});
-
 test('payments route allowlist rejects lookalikes and non-listed verbs', () => {
   const { findRoute, cleanBody } = require('../electron/payments.cjs');
-  assert.ok(findRoute('GET', '/api/v1/coin-bundles'));
-  assert.equal(findRoute('POST', '/api/v1/coin-bundles'), undefined);
-  assert.equal(findRoute('GET', '/api/v1/wallet/me/extra'), undefined);
-  assert.equal(findRoute('GET', '/api/v1/admin'), undefined);
-  assert.equal(cleanBody('/api/v1/shop/purchases', { itemSku: 'x'.repeat(65) }), null);
-  assert.deepEqual(cleanBody('/api/v1/shop/purchases', { itemSku: 'ok_1' }), { itemSku: 'ok_1' });
+  assert.ok(findRoute('GET', '/v1/products/railbound/coin-packs'));
+  assert.equal(findRoute('POST', '/v1/products/railbound/coin-packs'), undefined);
+  assert.ok(findRoute('GET', '/v1/payments/orders/ord_' + 'a'.repeat(32)));
+  assert.equal(findRoute('GET', '/v1/payments/orders/ord_' + 'a'.repeat(32) + '/extra'), undefined);
+  assert.equal(findRoute('GET', '/v1/payments/webhooks/stripe'), undefined);
+  assert.equal(findRoute('DELETE', '/v1/payments/orders'), undefined);
+  assert.equal(cleanBody('/v1/payments/checkout', { productId: 'railbound', packId: 'x'.repeat(65) }), null);
+  assert.deepEqual(cleanBody('/v1/payments/checkout', { productId: 'railbound', packId: 'coins_1000', amount: 1 }), { productId: 'railbound', packId: 'coins_1000' });
 });
 
 test('stripe checkout url must be a hosted /c/ page', () => {

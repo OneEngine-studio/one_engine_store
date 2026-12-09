@@ -1,20 +1,18 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { useStore } from '../store/useStore';
 import { ProgressTile } from '../components/ui/ProgressTile';
 import { GameTable } from '../components/ui/GameTable';
 import { PlayCalendar } from '../components/ui/PlayCalendar';
 import { PromoBanner } from '../components/ui/PromoBanner';
-import { getPlayDays } from '../lib/playLog';
 import { ComingSoon } from '../components/ui/ComingSoon';
 
 export const ActivityScreen: React.FC = () => {
-  const { games, currentUser, navigate, launchGame } = useStore();
+  const { games, currentUser, playedDays, navigate, launchGame } = useStore();
 
   const owned = games.filter((g) => currentUser.ownedGameIds.includes(g.id));
   const byHours = [...owned].sort((a, b) => (b.playHours || 0) - (a.playHours || 0));
-  const totalHours = owned.reduce((sum, g) => sum + (g.playHours || 0), 0);
+  const totalHours = +owned.reduce((sum, g) => sum + (g.playHours || 0), 0).toFixed(1);
   const installed = owned.filter((g) => g.installed).length;
-  const playedDays = useMemo(() => getPlayDays(), []);
   const top = byHours[0];
 
   return (

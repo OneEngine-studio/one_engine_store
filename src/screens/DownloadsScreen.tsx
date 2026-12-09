@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useStore } from '../store/useStore';
-import { Pause, Play, X, HardDrive, Activity, CheckCircle, Clock, Sliders, AlertTriangle, RotateCcw } from 'lucide-react';
+import { Pause, Play, X, HardDrive, Activity, CheckCircle, Clock, Sliders, AlertTriangle, RotateCcw, Gamepad2 } from 'lucide-react';
 import { NumberTicker } from '../components/ui/NumberTicker';
 import type { DownloadItem } from '../types/store';
 import { ComingSoon } from '../components/ui/ComingSoon';
 import { FocusCarousel } from '../components/ui/FocusCarousel';
+import { LauncherBridge } from '../lib/launcherBridge';
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
@@ -71,6 +72,30 @@ export const DownloadsScreen: React.FC = () => {
 
   const [showThrottleModal, setShowThrottleModal] = useState(false);
   const [throttleInput, setThrottleInput] = useState(String(settings.bandwidthLimitMBps));
+  const [diskInfo, setDiskInfo] = useState<{ freeBytes: number; totalBytes: number } | null>(null);
+
+  useEffect(() => {
+    if (!gamesEnabled || !settings.downloadDirectory) return;
+    let active = true;
+    void LauncherBridge.diskInfo(settings.downloadDirectory).then((info) => {
+      if (active) setDiskInfo(info);
+    });
+    return () => {
+      active = false;
+    };
+  }, [gamesEnabled, settings.downloadDirectory, installedGb]);
+
+  useEffect(() => {
+    if (!showThrottleModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setShowThrottleModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [showThrottleModal]);
 
   const activeDownloads = downloads.filter((d) => d.status === 'DOWNLOADING');
   const working = downloads.filter((d) => d.status === 'DOWNLOADING' || d.status === 'VERIFYING' || d.status === 'EXTRACTING');
@@ -155,20 +180,39 @@ export const DownloadsScreen: React.FC = () => {
                 max="200"
                 value={throttleInput}
                 onChange={(e) => setThrottleInput(e.target.value)}
-                className="w-full accent-accent cursor-default"
+                aria-label="Maximum download speed in megabytes per second"
+                className="w-full accent-accent cursor-pointer"
               />
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {[0, 5, 15, 50, 100].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setThrottleInput(String(preset))}
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium transition-surface cursor-pointer ${
+                      Number(throttleInput) === preset
+                        ? 'bg-accent text-on-accent'
+                        : 'bg-white/[0.06] hover:bg-white/[0.12] text-slate-300'
+                    }`}
+                  >
+                    {preset === 0 ? 'Unlimited' : `${preset} MB/s`}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="flex items-center gap-3 pt-2">
               <button
+                type="button"
                 onClick={applyThrottle}
-                className="flex-1 py-2.5 rounded-full bg-accent hover:bg-accent-hover text-on-accent font-bold text-xs transition-surface cursor-default"
+                className="flex-1 py-2.5 rounded-full bg-accent hover:bg-accent-hover text-on-accent font-bold text-xs transition-surface cursor-pointer"
               >
                 Save limit
               </button>
               <button
+                type="button"
                 onClick={() => setShowThrottleModal(false)}
-                className="flex-1 py-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] text-slate-300 font-medium text-xs transition-surface cursor-default"
+                className="flex-1 py-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] text-slate-300 font-medium text-xs transition-surface cursor-pointer"
               >
                 Cancel
               </button>
@@ -304,20 +348,47 @@ export const DownloadsScreen: React.FC = () => {
                   </span>
                   <span className="text-sm text-slate-400">GB installed</span>
                 </span>
+                {diskInfo && diskInfo.totalBytes > 0 && (
+                  <p className="text-xs text-slate-400 mt-1 tabular-nums">
+                    {(diskInfo.freeBytes / GB).toFixed(1)} GB free of {(diskInfo.totalBytes / GB).toFixed(0)} GB
+                  </p>
+                )}
               </div>
 
               <div className="w-full h-3 rounded-full bg-white/[0.06] overflow-hidden flex gap-0.5 p-0.5">
-                {installedGames.map((g, i) => (
-                  <div
-                    key={g.id}
-                    className="h-full rounded-full"
-                    style={{
-                      width: `${(g.installSizeGb / Math.max(installedGb, 0.01)) * 100}%`,
-                      background: segmentColor(i),
-                    }}
-                    title={`${g.title}: ${g.installSizeGb} GB`}
-                  />
-                ))}
+                {diskInfo && diskInfo.totalBytes > 0 ? (
+                  <>
+                    {installedGb > 0 && (
+                      <div
+                        className="h-full rounded-full bg-accent"
+                        style={{ width: `${Math.min(100, Math.max(2, ((installedGb * GB) / diskInfo.totalBytes) * 100))}%` }}
+                        title={`OneEngine games: ${installedGb.toFixed(1)} GB`}
+                      />
+                    )}
+                    <div
+                      className="h-full rounded-full bg-slate-600/80"
+                      style={{
+                        width: `${Math.max(
+                          0,
+                          Math.min(100, ((diskInfo.totalBytes - diskInfo.freeBytes - installedGb * GB) / diskInfo.totalBytes) * 100)
+                        )}%`,
+                      }}
+                      title="Other files on drive"
+                    />
+                  </>
+                ) : (
+                  installedGames.map((g, i) => (
+                    <div
+                      key={g.id}
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${(g.installSizeGb / Math.max(installedGb, 0.01)) * 100}%`,
+                        background: segmentColor(i),
+                      }}
+                      title={`${g.title}: ${g.installSizeGb} GB`}
+                    />
+                  ))
+                )}
               </div>
 
               <ul className="space-y-1.5 pt-1 text-xs text-slate-400">
@@ -369,8 +440,12 @@ export const DownloadsScreen: React.FC = () => {
                   className="rounded-[28px] win11-card p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
                 >
                   <div className="flex items-center gap-3.5 min-w-[220px]">
-                    <div className="w-16 h-10 rounded-thumb overflow-hidden border border-white/10 bg-bg-app shrink-0">
-                      {item.coverImage && <img src={item.coverImage} alt="" className="w-full h-full object-cover" />}
+                    <div className="w-16 h-10 rounded-thumb overflow-hidden border border-white/10 bg-bg-app shrink-0 flex items-center justify-center">
+                      {item.coverImage ? (
+                        <img src={item.coverImage} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        <Gamepad2 className="w-4 h-4 text-slate-500" />
+                      )}
                     </div>
                     <div className="min-w-0">
                       <h3
@@ -465,8 +540,12 @@ export const DownloadsScreen: React.FC = () => {
             {finished.map((item) => (
               <div key={item.gameId} className="rounded-[28px] win11-card p-4 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3.5">
-                  <div className="w-14 h-9 rounded-thumb overflow-hidden border border-white/10 bg-bg-app shrink-0">
-                    {item.coverImage && <img src={item.coverImage} alt="" className="w-full h-full object-cover" />}
+                  <div className="w-14 h-9 rounded-thumb overflow-hidden border border-white/10 bg-bg-app shrink-0 flex items-center justify-center">
+                    {item.coverImage ? (
+                      <img src={item.coverImage} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <Gamepad2 className="w-4 h-4 text-slate-500" />
+                    )}
                   </div>
                   <div>
                     <h4

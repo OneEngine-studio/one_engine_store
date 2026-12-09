@@ -128,10 +128,19 @@ export function openDb(path: string): DatabaseSync {
 
 /** Adds columns introduced after a database file was first created. */
 function migrate(db: DatabaseSync) {
-  const cols = (db.prepare('PRAGMA table_info(builds)').all() as { name: string }[]).map((c) => c.name);
-  if (!cols.includes('version')) db.exec("ALTER TABLE builds ADD COLUMN version TEXT NOT NULL DEFAULT ''");
-  if (!cols.includes('sha256')) db.exec("ALTER TABLE builds ADD COLUMN sha256 TEXT NOT NULL DEFAULT ''");
-  if (!cols.includes('executable')) db.exec("ALTER TABLE builds ADD COLUMN executable TEXT NOT NULL DEFAULT ''");
+  const buildCols = (db.prepare('PRAGMA table_info(builds)').all() as { name: string }[]).map((c) => c.name);
+  if (!buildCols.includes('version')) db.exec("ALTER TABLE builds ADD COLUMN version TEXT NOT NULL DEFAULT ''");
+  if (!buildCols.includes('sha256')) db.exec("ALTER TABLE builds ADD COLUMN sha256 TEXT NOT NULL DEFAULT ''");
+  if (!buildCols.includes('executable')) db.exec("ALTER TABLE builds ADD COLUMN executable TEXT NOT NULL DEFAULT ''");
+
+  const accountCols = (db.prepare('PRAGMA table_info(accounts)').all() as { name: string }[]).map((c) => c.name);
+  if (!accountCols.includes('avatar_url')) db.exec('ALTER TABLE accounts ADD COLUMN avatar_url TEXT');
+  if (!accountCols.includes('nakama_user_id')) db.exec('ALTER TABLE accounts ADD COLUMN nakama_user_id TEXT');
+
+  const productCols = (db.prepare('PRAGMA table_info(products)').all() as { name: string }[]).map((c) => c.name);
+  if (!productCols.includes('cover_url')) db.exec('ALTER TABLE products ADD COLUMN cover_url TEXT');
+  if (!productCols.includes('hero_url')) db.exec('ALTER TABLE products ADD COLUMN hero_url TEXT');
+  if (!productCols.includes('release_date')) db.exec('ALTER TABLE products ADD COLUMN release_date TEXT');
 }
 
 function seed(db: DatabaseSync) {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useStore } from '../store/useStore';
 import { Play, Pause, Square, Download, Gamepad2 } from 'lucide-react';
 import { NumberTicker } from './ui/NumberTicker';
@@ -21,6 +21,11 @@ export const BottomDock: React.FC = () => {
   const activeDownload = downloads.find(
     (d) => d.status === 'DOWNLOADING' || d.status === 'VERIFYING' || d.status === 'EXTRACTING' || d.status === 'PAUSED'
   );
+  const activeArtKey = runningGame?.id ?? activeDownload?.gameId ?? '';
+
+  useEffect(() => {
+    setHasImgError(false);
+  }, [activeArtKey]);
 
   // Bottom dock hides completely when idle
   if (!runningGame && !activeDownload) {
@@ -38,9 +43,10 @@ export const BottomDock: React.FC = () => {
       <div className="win11-dock rounded-2xl px-4 py-2.5 flex items-center justify-between gap-4">
         {/* If game is running */}
         {runningGame && (
-          <div
+          <button
+            type="button"
             onClick={() => navigate('game-detail', runningGame.id)}
-            className="flex items-center gap-3 cursor-default flex-1 min-w-0"
+            className="flex items-center gap-3 cursor-pointer flex-1 min-w-0 text-left rounded-xl hover:bg-white/[0.04] p-1 -m-1 transition-surface"
           >
             <div className="relative w-10 h-10 rounded-thumb overflow-hidden shrink-0 border border-white/10 bg-bg-card">
               {!hasImgError && runningGame.coverImage ? (
@@ -70,14 +76,15 @@ export const BottomDock: React.FC = () => {
                 Session time: {formatTimer(sessionElapsedSeconds)}
               </span>
             </div>
-          </div>
+          </button>
         )}
 
         {/* If download is active */}
         {!runningGame && activeDownload && (
-          <div
+          <button
+            type="button"
             onClick={() => navigate('downloads')}
-            className="flex items-center gap-3 cursor-default flex-1 min-w-0"
+            className="flex items-center gap-3 cursor-pointer flex-1 min-w-0 text-left rounded-xl hover:bg-white/[0.04] p-1 -m-1 transition-surface"
           >
             <div className="relative w-10 h-10 rounded-thumb overflow-hidden shrink-0 border border-white/10 bg-bg-card">
               {!hasImgError && activeDownload.coverImage ? (
@@ -118,15 +125,16 @@ export const BottomDock: React.FC = () => {
                 />
               </div>
             </div>
-          </div>
+          </button>
         )}
 
         {/* Action button */}
         <div className="flex items-center gap-2 shrink-0 border-l border-white/[0.08] pl-3">
           {runningGame && (
             <button
+              type="button"
               onClick={() => stopGame(runningGame.id)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-danger/20 hover:bg-danger/30 text-danger border border-danger/40 text-xs font-semibold transition-surface cursor-default"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-danger/20 hover:bg-danger/30 text-danger border border-danger/40 text-xs font-semibold transition-surface cursor-pointer active:scale-[0.97]"
               title="Stop running process"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
@@ -136,12 +144,13 @@ export const BottomDock: React.FC = () => {
 
           {!runningGame && activeDownload && (activeDownload.status === 'DOWNLOADING' || activeDownload.status === 'PAUSED') && (
             <button
+              type="button"
               onClick={() =>
                 activeDownload.status === 'PAUSED'
                   ? resumeDownload(activeDownload.gameId)
                   : pauseDownload(activeDownload.gameId)
               }
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-accent hover:bg-accent-hover text-on-accent text-xs font-semibold transition-surface cursor-default"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-accent hover:bg-accent-hover text-on-accent text-xs font-semibold transition-surface cursor-pointer active:scale-[0.97]"
               title={activeDownload.status === 'PAUSED' ? 'Resume download' : 'Pause download'}
             >
               {activeDownload.status === 'PAUSED' ? (

@@ -1,33 +1,49 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useStore } from '../store/useStore';
-import { Bell, BellOff, Check, Sparkles, HardDrive } from 'lucide-react';
+import { Bell, BellOff, Check, Sparkles, HardDrive, Trophy } from 'lucide-react';
 
 interface NotificationPopoverProps {
   isOpen: boolean;
   onClose: () => void;
+  triggerRef?: React.RefObject<HTMLElement | null>;
 }
 
-export const NotificationPopover: React.FC<NotificationPopoverProps> = ({ isOpen, onClose }) => {
+export const NotificationPopover: React.FC<NotificationPopoverProps> = ({ isOpen, onClose, triggerRef }) => {
   const { notifications, markAllNotificationsRead } = useStore();
+  const panelRef = useRef<HTMLDivElement>(null);
 
-  // Esc closes the popover, like every other overlay. It is caught first (capture) so the app's own
-  // Esc handler does not also navigate back a screen.
-  React.useEffect(() => {
+  // Esc or clicking outside closes the popover.
+  useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      e.preventDefault();
       e.stopPropagation();
       onClose();
     };
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (panelRef.current?.contains(target)) return;
+      if (triggerRef?.current?.contains(target)) return;
+      onClose();
+    };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [isOpen, onClose]);
+    document.addEventListener('mousedown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('mousedown', onPointerDown);
+    };
+  }, [isOpen, onClose, triggerRef]);
 
   if (!isOpen) return null;
   const unread = notifications.some((n) => !n.read);
 
   return (
     <div
+      ref={panelRef}
+      role="dialog"
+      aria-label="Notifications"
       className="absolute top-12 right-0 w-96 win11-popover z-50 overflow-hidden flex flex-col select-none animate-modal-in"
       onClick={(e) => e.stopPropagation()}
     >
@@ -58,7 +74,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({ isOpen
             </span>
             <div>
               <p className="text-sm font-semibold text-cream">You're all caught up</p>
-              <p className="text-xs text-slate-400 mt-1">Updates, finished installs and news show up here.</p>
+              <p className="text-xs text-slate-400 mt-1">Updates, finished installs and achievements show up here.</p>
             </div>
           </div>
         ) : (
@@ -75,6 +91,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({ isOpen
                 <div className="flex items-center gap-2">
                   {item.type === 'update' && <Sparkles className="w-3.5 h-3.5 text-accent" />}
                   {item.type === 'system' && <HardDrive className="w-3.5 h-3.5 text-success" />}
+                  {item.type === 'achievement' && <Trophy className="w-3.5 h-3.5 text-accent" />}
                   <span className="text-xs font-semibold text-slate-200">
                     {item.title}
                   </span>

@@ -20,17 +20,25 @@ npm install
 npm run electron:dev
 ```
 
-The dev app reads its service address from `electron/app-config.json` (not committed) or `ONEENGINE_API_URL`.
-Supabase auth additionally requires `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` — copy `.env.example` to
-`.env` and fill them in; the app throws at startup if they are missing (no silent mock fallback).
+The dev app reads its service address from `electron/app-config.json` (not committed) or `ONEENGINE_API_URL` (defaults to `http://127.0.0.1:8080`). Set `ONEENGINE_ENABLE_GAMES=true` in dev to enable downloads, library installs, and game launch.
 
 ## Checks
 
 ```bash
-npx tsc --noEmit
+npm run typecheck
 npm test
 npm run build
 cd services/platform-api && npm test   # Platform API tests (vitest)
+```
+
+## Build Windows Installer (.exe)
+
+```powershell
+# Production build pointing at your hosted Platform API:
+$env:PLATFORM_API_URL = 'https://api.yourdomain.com'; $env:ENABLE_GAMES = 'true'; npm run dist
+
+# Local test installer (do not publish):
+$env:ALLOW_LOCAL_BUILD = '1'; $env:ENABLE_GAMES = 'true'; npm run dist
 ```
 
 ## Release safety notes
@@ -45,7 +53,7 @@ cd services/platform-api && npm test   # Platform API tests (vitest)
 ## Architecture notes
 
 - Render crashes are caught by `src/components/ErrorBoundary.tsx` (wired in `src/main.tsx`).
-- Store unit tests live next to the modules they cover (`src/store/*.test.ts`, vitest).
+- Launcher security, IPC allowlists, OAuth PKCE, and build checks live in `test/*.test.cjs`.
 
 ## Docs
 

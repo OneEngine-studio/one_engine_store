@@ -34,8 +34,9 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
             <p className="mt-2 text-xs text-slate-400 break-words font-mono">{this.state.error.message}</p>
           </details>
           <button
+            type="button"
             onClick={() => window.location.reload()}
-            className="relative mt-6 h-11 px-7 rounded-full bg-accent hover:bg-accent-hover text-sm font-semibold text-on-accent shadow-glow cursor-default active:scale-[0.97] transition-[background-color,transform]"
+            className="relative mt-6 h-11 px-7 rounded-full bg-accent hover:bg-accent-hover text-sm font-semibold text-on-accent shadow-glow cursor-pointer active:scale-[0.97] transition-[background-color,transform]"
           >
             Reload the launcher
           </button>

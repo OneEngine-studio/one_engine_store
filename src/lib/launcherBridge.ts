@@ -25,6 +25,20 @@ export const LauncherBridge = {
     return (await api()?.library.defaultDir()) ?? '';
   },
 
+  async pickLibraryDir(): Promise<{ ok: boolean; dir?: string; message?: string }> {
+    const fn = api()?.library.pickDir;
+    if (!fn) return { ok: false, message: NEEDS_DESKTOP };
+    return fn();
+  },
+
+  async diskInfo(libraryDir: string): Promise<{ freeBytes: number; totalBytes: number } | null> {
+    const fn = api()?.library.diskInfo;
+    if (!fn) return null;
+    const res = await fn({ libraryDir });
+    if (!res?.ok || !res.totalBytes) return null;
+    return { freeBytes: res.freeBytes ?? 0, totalBytes: res.totalBytes ?? 0 };
+  },
+
   async scan(libraryDir: string): Promise<InstallRecord[]> {
     const res = await api()?.library.scan({ libraryDir });
     return res?.ok ? (res.installs ?? []) : [];
@@ -52,6 +66,18 @@ export const LauncherBridge = {
     return (await api()?.library.verify({ libraryDir, gameId })) ?? { ok: false, message: NEEDS_DESKTOP };
   },
 
+  async openGameFolder(libraryDir: string, gameId: string): Promise<{ ok: boolean; message?: string }> {
+    return (await api()?.library.openFolder?.({ libraryDir, gameId })) ?? { ok: false, message: NEEDS_DESKTOP };
+  },
+
+  async createDesktopShortcut(libraryDir: string, gameId: string, title: string): Promise<{ ok: boolean; path?: string; message?: string }> {
+    return (await api()?.library.createShortcut?.({ libraryDir, gameId, title })) ?? { ok: false, message: NEEDS_DESKTOP };
+  },
+
+  async setMinimizeToTray(enabled: boolean): Promise<void> {
+    await api()?.app.setMinimizeToTray?.(enabled);
+  },
+
   onInstallProgress(callback: (progress: InstallProgress) => void): () => void {
     return api()?.library.onProgress(callback) ?? (() => {});
   },
@@ -68,5 +94,10 @@ export const LauncherBridge = {
 
   onGameExited(callback: (status: { code: number; pid: number; gameId: string }) => void): () => void {
     return api()?.onGameExited(callback) ?? (() => {});
+  },
+
+  /** Desktop notification for an unlock (the desktop app decides whether to show it: not while it is in front). */
+  async notifyAchievement(payload: { gameTitle: string; name: string; description: string }): Promise<boolean> {
+    return (await api()?.notifyAchievement?.(payload))?.shown ?? false;
   },
 };

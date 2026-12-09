@@ -1,0 +1,18 @@
+# Direct HTTP deployment on AWS EC2 (http://13.236.184.157) with inbound TCP 80 open.
+# Usage on EC2:
+#   cp .env.aws-ip.example .env.aws
+#   # edit .env.aws and replace the 3 secrets (openssl rand -hex 32)
+#   docker compose -f docker-compose.aws-ip.yml --env-file .env.aws up -d
+services:
+  api:
+    image: ${DOCKER_IMAGE:-kushanrandika/oneengine:latest}
+    container_name: oneengine-platform-api
+    restart: unless-stopped
+    env_file: .env.aws
+    ports:
+      - "80:8080"
+    volumes:
+      - oneengine-data:/data
+
+volumes:
+  oneengine-data:

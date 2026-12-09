@@ -8,6 +8,7 @@ import { hashPassword, needsRehash, passwordProblem, verifyPassword } from './pa
 import { resetMail, verificationMail, type Mailer } from './mailer.js';
 import { RateLimiter } from './tickets.js';
 import { googleConfigured, makeGoogleExchange, type GoogleExchange } from './google.js';
+import { makeNakamaGoogleAuth, nakamaConfigured, type NakamaGoogleAccount, type NakamaGoogleAuth } from './nakama.js';
 
 export const ACCESS_TTL_SECONDS = 15 * 60;
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -21,6 +22,8 @@ interface Deps {
   now: () => number;
   /** Replaced in tests; the real one talks to Google. */
   googleExchange?: GoogleExchange;
+  /** Replaced in tests; when configured, Google ID tokens are also authenticated through Nakama. */
+  nakamaGoogleAuth?: NakamaGoogleAuth;
   requireUser: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
 }
 
@@ -30,6 +33,8 @@ type AccountRow = {
   display_name: string;
   email_verified: number;
   status: string;
+  avatar_url?: string | null;
+  nakama_user_id?: string | null;
 };
 
 const fail = (reply: FastifyReply, status: number, code: string, message: string) =>
@@ -62,8 +67,12 @@ export const accountValidationError: z.core.$ZodErrorMap = (issue) => {
   }
 };
 
-export function registerAccountRoutes(app: FastifyInstance, { cfg, db, mailer, now, requireUser, googleExchange }: Deps) {
+export function registerAccountRoutes(
+  app: FastifyInstance,
+  { cfg, db, mailer, now, requireUser, googleExchange, nakamaGoogleAuth }: Deps
+) {
   const exchangeGoogle = googleExchange ?? (googleConfigured(cfg) ? makeGoogleExchange(cfg) : null);
+  const authNakamaGoogle = nakamaGoogleAuth ?? (nakamaConfigured(cfg) ? makeNakamaGoogleAuth(cfg) : null);
   const googleLimiter = new RateLimiter(20, 15 * 60_000, now);
   const loginLimiter = new RateLimiter(8, 15 * 60_000, now); // per ip + email
   const loginIpLimiter = new RateLimiter(40, 15 * 60_000, now);
@@ -83,7 +92,7 @@ export function registerAccountRoutes(app: FastifyInstance, { cfg, db, mailer, n
   const findByEmail = (value: string) =>
     db
       .prepare(
-        `SELECT a.user_id, a.email, a.display_name, a.email_verified, a.status, c.password_hash
+        `SELECT a.user_id, a.email, a.display_name, a.email_verified, a.status, a.avatar_url, a.nakama_user_id, c.password_hash
          FROM accounts a LEFT JOIN credentials c ON c.user_id = a.user_id WHERE a.email = ?`
       )
       .get(value) as (AccountRow & { password_hash: string | null }) | undefined;
@@ -93,6 +102,8 @@ export function registerAccountRoutes(app: FastifyInstance, { cfg, db, mailer, n
     email: a.email,
     displayName: a.display_name,
     emailVerified: !!a.email_verified,
+    ...(a.avatar_url ? { avatarUrl: a.avatar_url } : {}),
+    ...(a.nakama_user_id ? { nakamaUserId: a.nakama_user_id } : {}),
   });
 
   async function issueSession(account: AccountRow, familyId: string = randomUUID()) {
@@ -226,7 +237,9 @@ export function registerAccountRoutes(app: FastifyInstance, { cfg, db, mailer, n
   // The launcher opens Google in the system browser (authorization code + PKCE, loopback redirect). It hands the
   // code to this route; we redeem it with Google, verify the ID token, and sign the player in to a OneEngine account.
   app.get('/v1/auth/providers', async () => ({
-    google: exchangeGoogle ? { clientId: cfg.googleClientId } : null,
+    google: exchangeGoogle
+      ? { clientId: cfg.googleClientId, ...(authNakamaGoogle ? { viaNakama: true } : {}) }
+      : null,
   }));
 
   // A Google display name is made to fit our rules; the player can change it afterwards.
@@ -264,9 +277,24 @@ export function registerAccountRoutes(app: FastifyInstance, { cfg, db, mailer, n
       return fail(reply, 403, 'google_email_unverified', 'Your Google account has no verified email address.');
     }
 
+    // When Nakama is configured, authenticate the Google ID token through Nakama's native Google auth
+    // so the OneEngine launcher and Nakama share the exact same player identity.
+    let nakamaAccount: NakamaGoogleAccount | null = null;
+    if (authNakamaGoogle && who.idToken) {
+      try {
+        nakamaAccount = await authNakamaGoogle(who.idToken);
+      } catch (err) {
+        req.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'nakama google sign-in failed');
+        return fail(reply, 401, 'nakama_google_failed', 'Nakama could not confirm your Google sign-in. Try again.');
+      }
+    }
+
+    const resolvedPicture = nakamaAccount?.avatarUrl || who.picture || null;
+    const resolvedName = nameFrom(nakamaAccount?.displayName || nakamaAccount?.username || who.name, who.email);
+
     const linked = db
       .prepare(
-        "SELECT a.user_id, a.email, a.display_name, a.email_verified, a.status FROM identities i JOIN accounts a ON a.user_id = i.user_id WHERE i.provider = 'google' AND i.subject = ?"
+        "SELECT a.user_id, a.email, a.display_name, a.email_verified, a.status, a.avatar_url, a.nakama_user_id FROM identities i JOIN accounts a ON a.user_id = i.user_id WHERE i.provider = 'google' AND i.subject = ?"
       )
       .get(who.subject) as AccountRow | undefined;
 
@@ -275,7 +303,7 @@ export function registerAccountRoutes(app: FastifyInstance, { cfg, db, mailer, n
       // First Google sign-in for this person. An existing account with the same, Google-verified email is
       // joined (Google has proven they own the mailbox); otherwise a new account is created.
       const existing = db
-        .prepare('SELECT user_id, email, display_name, email_verified, status FROM accounts WHERE email = ?')
+        .prepare('SELECT user_id, email, display_name, email_verified, status, avatar_url, nakama_user_id FROM accounts WHERE email = ?')
         .get(who.email) as AccountRow | undefined;
       if (existing) {
         account = existing;
@@ -289,16 +317,35 @@ export function registerAccountRoutes(app: FastifyInstance, { cfg, db, mailer, n
         }
       } else {
         const userId = randomUUID();
-        const name = nameFrom(who.name, who.email);
-        db.prepare('INSERT INTO accounts (user_id, email, email_verified, display_name) VALUES (?, ?, 1, ?)').run(
-          userId,
-          who.email,
-          name
-        );
-        account = { user_id: userId, email: who.email, display_name: name, email_verified: 1, status: 'active' };
+        db.prepare(
+          'INSERT INTO accounts (user_id, email, email_verified, display_name, avatar_url, nakama_user_id) VALUES (?, ?, 1, ?, ?, ?)'
+        ).run(userId, who.email, resolvedName, resolvedPicture, nakamaAccount?.userId ?? null);
+        account = {
+          user_id: userId,
+          email: who.email,
+          display_name: resolvedName,
+          email_verified: 1,
+          status: 'active',
+          avatar_url: resolvedPicture,
+          nakama_user_id: nakamaAccount?.userId ?? null,
+        };
       }
       db.prepare("INSERT INTO identities (provider, subject, user_id) VALUES ('google', ?, ?)").run(
         who.subject,
+        account.user_id
+      );
+    }
+    if (resolvedPicture && account.avatar_url !== resolvedPicture) {
+      db.prepare('UPDATE accounts SET avatar_url = ? WHERE user_id = ?').run(resolvedPicture, account.user_id);
+      account = { ...account, avatar_url: resolvedPicture };
+    }
+    if (nakamaAccount?.userId) {
+      if (account.nakama_user_id !== nakamaAccount.userId) {
+        db.prepare('UPDATE accounts SET nakama_user_id = ? WHERE user_id = ?').run(nakamaAccount.userId, account.user_id);
+        account = { ...account, nakama_user_id: nakamaAccount.userId };
+      }
+      db.prepare("INSERT OR IGNORE INTO identities (provider, subject, user_id) VALUES ('nakama', ?, ?)").run(
+        nakamaAccount.userId,
         account.user_id
       );
     }

@@ -32,7 +32,7 @@ export const GameTable: React.FC<GameTableProps> = ({ games, onOpen }) => {
                   <button
                     type="button"
                     onClick={() => onOpen(g)}
-                    className="flex items-center gap-3 text-left cursor-default min-w-0"
+                    className="flex items-center gap-3 text-left cursor-pointer min-w-0"
                   >
                     <span className="w-9 h-9 rounded-full overflow-hidden bg-black shrink-0">
                       {g.coverImage && <img src={g.coverImage} alt="" className="w-full h-full object-cover" />}

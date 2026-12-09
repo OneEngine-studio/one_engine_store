@@ -24,8 +24,8 @@ from the public repo, so a new version shows up there by itself, with its file, 
      is written into the installer at build time (`electron/app-config.json`); the page cannot change it.
    - Variable `ENABLE_GAMES` (optional): `true` ships game download, install and play. Publish a build on the
      Platform API first (`npm run publish-build` on the server).
-   - Variable `PAYMENTS_API_URL` (optional): the public https address of the payments service. Leave it unset and
-     the installer ships without the Coins screen. See `docs/payments.md`.
+   - Coin purchases need no build variable: they go through the Platform API once Stripe is set up there. See
+     `docs/payments.md`.
 3. Host the Platform API first (`docs/go-live.md`): the app is only as real as the server behind it.
 
 ## Each release

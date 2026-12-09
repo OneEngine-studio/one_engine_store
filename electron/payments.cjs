@@ -1,47 +1,38 @@
-// Talks to the OneEngine payments service (coin bundles, wallet, Stripe checkout) on behalf of the page.
+// Coin packs for the page: lists them, opens Stripe Checkout and watches orders, all on the OneEngine Platform API.
 //
-// Like platform.cjs, the page never holds a token. This process trades the player's OneEngine sign-in for a
-// payments session (the service checks it with the Platform API), keeps that session in memory only, and adds
-// it to each call. Only the routes below can be called, request bodies are rebuilt from known fields, and the
-// Stripe checkout address is checked before the system browser is opened on it.
+// Like platform.cjs, the page never holds a token: this process adds the player's OneEngine sign-in to each call.
+// Only the routes below can be called, request bodies are rebuilt from known fields, and only Stripe's own
+// checkout address is ever opened in the system browser. Prices come from the Platform API, never from the page.
+// Coins are game currency: the game's backend delivers a paid order into the game account.
 const { ipcMain, shell } = require('electron');
 const appConfig = require('./config.cjs');
 const { isTrustedSender } = require('./security.cjs');
 const platform = require('./platform.cjs');
 
-let pay = null; // { baseUrl, token, exp }
-platform.onSignOut(() => {
-  pay = null;
-});
-
 const problem = (status, code, message) => ({ status, data: { error: { code, message } } });
-const ID = '[A-Za-z0-9_-]{1,64}';
-// [method, path pattern, needs a signed-in session]
+const PRODUCT = /^[A-Za-z0-9._-]{1,64}$/;
+const PACK = /^[A-Za-z0-9_-]{1,64}$/;
+// [method, path pattern, needs a signed-in player]
 const ROUTES = [
-  ['GET', /^\/api\/v1\/coin-bundles$/, false],
-  ['GET', /^\/api\/v1\/shop\/items$/, false],
-  ['GET', /^\/api\/v1\/wallet\/me$/, true],
-  ['GET', /^\/api\/v1\/payments\/orders$/, true],
-  ['GET', new RegExp(`^/api/v1/payments/orders/${ID}$`), true],
-  ['POST', /^\/api\/v1\/payments\/checkout-sessions$/, true],
-  ['POST', /^\/api\/v1\/shop\/purchases$/, true],
+  ['GET', /^\/v1\/products\/[A-Za-z0-9._-]{1,64}\/coin-packs$/, false],
+  ['GET', /^\/v1\/payments\/orders$/, true],
+  ['GET', /^\/v1\/payments\/orders\/ord_[a-f0-9]{32}$/, true],
+  ['POST', /^\/v1\/payments\/checkout$/, true],
 ];
 
 const findRoute = (method, route) => ROUTES.find(([m, pattern]) => m === method && pattern.test(route));
-const isId = (v) => typeof v === 'string' && new RegExp(`^${ID}$`).test(v);
 
 /** The only fields each POST may carry; anything else the page sends is dropped. */
 function cleanBody(route, body) {
-  if (route === '/api/v1/payments/checkout-sessions') {
-    return isId(body && body.bundleSku) ? { bundleSku: body.bundleSku, provider: 'stripe' } : null;
-  }
-  if (route === '/api/v1/shop/purchases') {
-    return isId(body && body.itemSku) ? { itemSku: body.itemSku } : null;
+  if (route === '/v1/payments/checkout') {
+    return body && typeof body.productId === 'string' && typeof body.packId === 'string' && PRODUCT.test(body.productId) && PACK.test(body.packId)
+      ? { productId: body.productId, packId: body.packId }
+      : null;
   }
   return undefined;
 }
 
-async function rawFetch(baseUrl, route, method, body, token, extraHeaders = {}) {
+async function rawFetch(baseUrl, route, method, body, token) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 20000);
   try {
@@ -50,7 +41,6 @@ async function rawFetch(baseUrl, route, method, body, token, extraHeaders = {}) 
       headers: {
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
-        ...extraHeaders,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: ctrl.signal,
@@ -65,48 +55,14 @@ async function rawFetch(baseUrl, route, method, body, token, extraHeaders = {}) 
     return { status: res.status, data };
   } catch (err) {
     return err && err.name === 'AbortError'
-      ? problem(0, 'timeout', 'The payments service did not answer in time.')
-      : problem(0, 'unreachable', "Can't reach the payments service. Check your connection.");
+      ? problem(0, 'timeout', 'The store did not answer in time.')
+      : problem(0, 'unreachable', "Can't reach the store. Check your connection.");
   } finally {
     clearTimeout(timer);
   }
 }
 
-// The token comes from our own payments service over TLS, so the signature is not re-checked here;
-// the expiry is only a hint. Anything implausible (missing, past, or absurdly far ahead) falls back
-// to the short default used below.
-const MAX_TRUSTED_TOKEN_LIFETIME_MS = 24 * 60 * 60 * 1000;
-
-function jwtExpiry(token) {
-  try {
-    const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
-    if (typeof payload.exp !== 'number') return 0;
-    const exp = payload.exp * 1000;
-    return exp > Date.now() + MAX_TRUSTED_TOKEN_LIFETIME_MS ? 0 : exp;
-  } catch {
-    return 0;
-  }
-}
-
-/** Trades the OneEngine sign-in for a payments session. Returns an error result, or null when a session is ready. */
-async function ensureSession(baseUrl) {
-  if (pay && pay.baseUrl === baseUrl && pay.exp - Date.now() > 60_000) return null;
-  pay = null;
-  const access = await platform.accessToken();
-  if (!access) return problem(401, 'auth_required', 'Sign in to buy coins.');
-  const res = await rawFetch(baseUrl, '/api/v1/auth/oneengine', 'POST', undefined, access);
-  if (res.status === 200 && res.data && typeof res.data.token === 'string') {
-    pay = { baseUrl, token: res.data.token, exp: jwtExpiry(res.data.token) || Date.now() + 10 * 60_000 };
-    return null;
-  }
-  if (res.status === 0) return res;
-  if (res.status === 401 || res.status === 403) {
-    return problem(403, 'account_not_ready', (res.data && res.data.message) || 'Confirm your email before buying coins.');
-  }
-  return problem(res.status || 502, 'payments_unavailable', 'Payments are not available right now.');
-}
-
-/** Stripe's hosted checkout page only (/c/... paths): nothing else is ever opened for a checkout. */
+/** Stripe's hosted page only: nothing else is ever opened for a checkout. */
 function stripeCheckoutUrl(value) {
   try {
     const url = new URL(value);
@@ -118,37 +74,29 @@ function stripeCheckoutUrl(value) {
   }
 }
 
-async function request({ path: route, method = 'GET', body, idempotencyKey } = {}) {
-  const baseUrl = appConfig.get().paymentsApiUrl;
-  if (!baseUrl) return problem(0, 'not_configured', 'Payments are not set up in this build of OneEngine Store.');
+async function request({ path: route, method = 'GET', body } = {}) {
+  const baseUrl = appConfig.get().platformApiUrl;
+  if (!baseUrl) return problem(0, 'not_configured', 'The store is not set up in this build of OneEngine Store.');
   if (typeof route !== 'string' || typeof method !== 'string') return problem(0, 'bad_request', 'Invalid request.');
-  const match = findRoute(method.toUpperCase(), route);
+  const verb = method.toUpperCase();
+  const match = findRoute(verb, route);
   if (!match) return problem(0, 'not_allowed', 'That request is not available from the app.');
-  const clean = method.toUpperCase() === 'POST' ? cleanBody(route, body) : undefined;
-  if (method.toUpperCase() === 'POST' && !clean) return problem(0, 'bad_request', 'Invalid request.');
-  const headers = isId(idempotencyKey) ? { 'Idempotency-Key': idempotencyKey } : {};
+  const clean = verb === 'POST' ? cleanBody(route, body) : undefined;
+  if (verb === 'POST' && !clean) return problem(0, 'bad_request', 'Invalid request.');
 
-  let res;
+  let token;
   if (match[2]) {
-    const failed = await ensureSession(baseUrl);
-    if (failed) return failed;
-    res = await rawFetch(baseUrl, route, method, clean, pay.token, headers);
-    if (res.status === 401) {
-      pay = null;
-      const again = await ensureSession(baseUrl);
-      if (again) return again;
-      res = await rawFetch(baseUrl, route, method, clean, pay.token, headers);
-    }
-  } else {
-    res = await rawFetch(baseUrl, route, method, undefined);
+    token = await platform.accessToken();
+    if (!token) return problem(401, 'auth_required', 'Sign in to buy coins.');
   }
+  const res = await rawFetch(baseUrl, route, verb, clean, token);
 
-  if (route === '/api/v1/payments/checkout-sessions' && res.status === 201) {
-    const url = stripeCheckoutUrl(res.data && res.data.checkoutUrl);
+  if (route === '/v1/payments/checkout' && res.status === 200) {
+    const url = stripeCheckoutUrl(res.data && res.data.url);
     if (!url) return problem(502, 'bad_checkout', 'The payment page could not be opened. Nothing was charged.');
     shell.openExternal(url);
-    const { checkoutUrl, ...rest } = res.data;
-    return { status: 201, data: { ...rest, opened: true } };
+    const { url: _hidden, ...rest } = res.data;
+    return { status: 200, data: { ...rest, opened: true } };
   }
   return res;
 }
@@ -159,4 +107,4 @@ function registerPaymentsIpc() {
   );
 }
 
-module.exports = { registerPaymentsIpc, findRoute, cleanBody, stripeCheckoutUrl, jwtExpiry };
+module.exports = { registerPaymentsIpc, findRoute, cleanBody, stripeCheckoutUrl };

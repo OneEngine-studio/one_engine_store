@@ -48,6 +48,12 @@ test('the page can only reach the listed routes', () => {
   assert.ok(ok('POST', '/v1/library/railbound/claim', true));
   assert.ok(ok('GET', '/v1/products/railbound/builds/latest?platform=win64', true));
   assert.ok(!ok('GET', '/v1/depot/railbound/win64/x.zip', true));
+  assert.ok(ok('GET', '/v1/me/achievements?productId=railbound', true));
+  assert.ok(ok('GET', '/v1/me/playtime', true));
+  assert.ok(!ok('GET', '/v1/me/playtime'), 'play time is a game route');
+  assert.ok(!ok('GET', '/v1/me/achievements?productId=railbound&x=1', true));
+  assert.ok(!ok('POST', '/internal/achievements/unlock', true), 'unlocks come only from game servers');
+  assert.ok(!ok('POST', '/internal/playtime', true));
 });
 
 test('only the packaged index.html counts as the app', () => {
@@ -131,25 +137,24 @@ test('the window is created with the hardened settings', () => {
 const payments = require('../electron/payments.cjs');
 
 test('payments: only the listed routes are reachable', () => {
-  assert.ok(payments.findRoute('GET', '/api/v1/coin-bundles'));
-  assert.ok(payments.findRoute('GET', '/api/v1/wallet/me'));
-  assert.ok(payments.findRoute('POST', '/api/v1/payments/checkout-sessions'));
-  assert.ok(payments.findRoute('GET', '/api/v1/payments/orders/ord_123-abc'));
-  assert.equal(payments.findRoute('POST', '/api/v1/payments/mock-complete/ord_1'), undefined);
-  assert.equal(payments.findRoute('POST', '/api/v1/auth/mock-token'), undefined);
-  assert.equal(payments.findRoute('GET', '/api/v1/admin/orders'), undefined);
-  assert.equal(payments.findRoute('POST', '/api/v1/payments/webhooks/stripe'), undefined);
-  assert.equal(payments.findRoute('GET', '/api/v1/payments/orders/../admin'), undefined);
+  assert.ok(payments.findRoute('GET', '/v1/products/railbound/coin-packs'));
+  assert.ok(payments.findRoute('POST', '/v1/payments/checkout'));
+  assert.ok(payments.findRoute('GET', '/v1/payments/orders'));
+  assert.ok(payments.findRoute('GET', '/v1/payments/orders/ord_0123456789abcdef0123456789abcdef'));
+  assert.equal(payments.findRoute('GET', '/v1/payments/orders/ord_1'), undefined);
+  assert.equal(payments.findRoute('POST', '/v1/payments/webhooks/stripe'), undefined);
+  assert.equal(payments.findRoute('POST', '/internal/payments/checkout'), undefined);
+  assert.equal(payments.findRoute('GET', '/internal/payments/pending'), undefined);
+  assert.equal(payments.findRoute('GET', '/v1/payments/orders/../admin'), undefined);
 });
 
 test('payments: request bodies are rebuilt from known fields only', () => {
-  assert.deepEqual(payments.cleanBody('/api/v1/payments/checkout-sessions', { bundleSku: 'coins_500', provider: 'mock', amount: 1 }), {
-    bundleSku: 'coins_500',
-    provider: 'stripe',
+  assert.deepEqual(payments.cleanBody('/v1/payments/checkout', { productId: 'railbound', packId: 'coins_1000', amountCents: 1 }), {
+    productId: 'railbound',
+    packId: 'coins_1000',
   });
-  assert.equal(payments.cleanBody('/api/v1/payments/checkout-sessions', { bundleSku: '../x' }), null);
-  assert.equal(payments.cleanBody('/api/v1/payments/checkout-sessions', {}), null);
-  assert.deepEqual(payments.cleanBody('/api/v1/shop/purchases', { itemSku: 'skin_01', price: 0 }), { itemSku: 'skin_01' });
+  assert.equal(payments.cleanBody('/v1/payments/checkout', { productId: 'railbound', packId: '../x' }), null);
+  assert.equal(payments.cleanBody('/v1/payments/checkout', {}), null);
 });
 
 test('payments: only Stripe\'s hosted checkout page is ever opened', () => {
@@ -159,14 +164,10 @@ test('payments: only Stripe\'s hosted checkout page is ever opened', () => {
   }
 });
 
-test('a release build records an https payments address and refuses a local or plain-http one', () => {
+test('a release build records no separate payments address (coins go through the Platform API)', () => {
   const ok = runWriter({ PLATFORM_API_URL: 'https://api.example.com', PAYMENTS_API_URL: 'https://pay.example.com/' });
   assert.equal(ok.status, 0, ok.stderr);
-  assert.equal(ok.written.paymentsApiUrl, 'https://pay.example.com');
-  assert.notEqual(runWriter({ PLATFORM_API_URL: 'https://api.example.com', PAYMENTS_API_URL: 'http://pay.example.com' }).status, 0);
-  assert.notEqual(runWriter({ PLATFORM_API_URL: 'https://api.example.com', PAYMENTS_API_URL: 'https://localhost:9000' }).status, 0);
-  const none = runWriter({ PLATFORM_API_URL: 'https://api.example.com' });
-  assert.equal(none.written.paymentsApiUrl, undefined);
+  assert.equal(ok.written.paymentsApiUrl, undefined);
 });
 
 test('the page loads no fonts from the internet (they are bundled)', () => {
@@ -207,6 +208,31 @@ test('updates: only offers installers from the official releases repo', () => {
   assert.equal(evil.downloadUrl, '');
   assert.equal(summarize({ ...release(''), tag_name: 'v1.0.0' }, '1.2.0').available, false);
   assert.equal(summarize({ ...release(''), prerelease: true }, '1.2.0').available, false);
+});
+
+// ---- achievement notifications and development game arguments ----
+test('achievement notification: plain one-line text, length-capped, nothing without a name', () => {
+  const { achievementNotice } = require('../electron/notify.cjs');
+  const n = achievementNotice({ gameTitle: 'Railbound', name: 'End of the Line', description: 'Win a match.' });
+  assert.equal(n.title, 'Achievement unlocked');
+  assert.equal(n.body, 'End of the Line · Win a match.\nRailbound');
+  assert.equal(achievementNotice({ name: '' }), null);
+  assert.equal(achievementNotice(null), null);
+  assert.equal(achievementNotice({ name: 42 }), null);
+  const odd = achievementNotice({ name: 'A\u0000\nB', description: 'x'.repeat(500) });
+  assert.ok(odd.body.startsWith('A B · '));
+  assert.ok(odd.body.length < 220);
+});
+
+test('development game arguments: tokens only, and never in a packaged launcher', () => {
+  const { devArgs, get } = require('../electron/config.cjs');
+  assert.deepEqual(devArgs('-test-nakama http://127.0.0.1:17350  -test-nakama-key testkey'), ['-test-nakama', 'http://127.0.0.1:17350', '-test-nakama-key', 'testkey']);
+  assert.deepEqual(devArgs(undefined), []);
+  assert.equal(devArgs(Array(40).fill('-x').join(' ')).length, 16);
+  assert.deepEqual(devArgs('ok caf\u00e9'), ['ok']);
+  // the electron stand-in above is a packaged app: the environment is not read at all
+  process.env.ONEENGINE_GAME_ARGS = '-test-nakama http://127.0.0.1:17350';
+  assert.deepEqual(get().devGameArgs, []);
 });
 
 test('the installer caps build sizes and verifies size plus file count', () => {

@@ -10,8 +10,8 @@ type ServerStatus = 'CHECKING' | 'ONLINE' | 'OFFLINE';
 const inputClass =
   'w-full px-3.5 py-3 rounded-xl bg-white/[0.05] border border-white/[0.08] hover:border-white/[0.16] focus:border-accent focus:bg-white/[0.07] focus:shadow-[0_0_0_3px_rgba(255,106,19,0.22)] text-sm text-cream placeholder-slate-500 outline-none transition-surface select-text';
 const primaryButton =
-  'btn-caps w-full h-12 rounded-xl bg-gradient-to-b from-[#FF8A3D] to-accent hover:from-[#FF9A55] hover:to-[#F2600E] text-on-accent shadow-glow transition-[filter,transform] active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-60 cursor-default';
-const linkButton = 'text-slate-400 hover:text-cream cursor-default transition-colors';
+  'btn-caps w-full h-12 rounded-xl bg-gradient-to-b from-[#FF8A3D] to-accent hover:from-[#FF9A55] hover:to-[#F2600E] text-on-accent shadow-glow transition-[filter,transform] active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer';
+const linkButton = 'text-slate-400 hover:text-cream cursor-pointer transition-colors';
 
 const SPARKS: Array<[number, number, number, number]> = [
   [96, 150, 3, 0],
@@ -38,7 +38,7 @@ const HeroArt: React.FC = () => {
   };
   return (
     <div ref={ref} onMouseMove={onMove} onMouseLeave={onLeave} className="absolute inset-0 overflow-hidden" aria-hidden="true">
-      <div className="absolute inset-0 bg-[radial-gradient(120%_80%_at_50%_30%,#2A313B_0%,#2A1012_55%,#0A0C10_100%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(120%_80%_at_50%_30%,#2A313B_0%,#1A1F27_55%,#0A0C10_100%)]" />
       <div className="auth-parallax absolute inset-0">
         <svg viewBox="0 0 400 560" preserveAspectRatio="xMidYMid slice" className="w-full h-full">
           <defs>
@@ -185,6 +185,7 @@ export const AuthModal: React.FC = () => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [googleReady, setGoogleReady] = useState(false);
+  const [googleViaNakama, setGoogleViaNakama] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [code, setCode] = useState('');
@@ -210,21 +211,16 @@ export const AuthModal: React.FC = () => {
     }
   }, [closeWhenReady, signedIn, currentUser.emailVerified, closeAuthModal]);
 
-  useEffect(() => {
-    if (!isAuthModalOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeAuthModal();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isAuthModalOpen, closeAuthModal]);
+  // Escape is handled centrally by App.tsx so modals never race with back navigation.
 
-  // The Google button only appears in the desktop app, and only when the service has it set up.
+  // Check whether Google Sign-In (and Nakama bridge) is configured on the Platform API.
   useEffect(() => {
     if (!isAuthModalOpen) return;
     let active = true;
-    void platformApi.googleAvailable().then((ok) => {
-      if (active) setGoogleReady(ok);
+    void platformApi.googleProvider().then((p) => {
+      if (!active) return;
+      setGoogleReady(p.available);
+      setGoogleViaNakama(p.viaNakama);
     });
     return () => {
       active = false;
@@ -319,6 +315,12 @@ export const AuthModal: React.FC = () => {
   const handleGoogle = async () => {
     setErrorMessage(null);
     setNotice(null);
+    if (!googleReady) {
+      setErrorMessage(
+        'Google Sign-In via Nakama needs GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, NAKAMA_URL, and NAKAMA_SERVER_KEY in your server .env.'
+      );
+      return;
+    }
     setGoogleBusy(true);
     const res = await signInWithGoogle();
     setGoogleBusy(false);
@@ -389,10 +391,11 @@ export const AuthModal: React.FC = () => {
 
   const closeButton = (
     <button
+      type="button"
       onClick={closeAuthModal}
       aria-label="Close"
       title="Close (Esc)"
-      className="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.08] transition-surface cursor-default z-10"
+      className="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.08] transition-surface cursor-pointer z-10"
     >
       <X className="w-4 h-4" strokeWidth={1.75} />
     </button>
@@ -518,6 +521,7 @@ export const AuthModal: React.FC = () => {
                 <img
                   src={currentUser.avatarUrl}
                   alt=""
+                  referrerPolicy="no-referrer"
                   className="relative w-[72px] h-[72px] rounded-2xl object-cover bg-bg-card ring-4 ring-[#0F1216]"
                 />
                 <div className="min-w-0 pb-1">
@@ -541,6 +545,18 @@ export const AuthModal: React.FC = () => {
                 </div>
               </dl>
 
+              {currentUser.nakamaUserId && (
+                <div className="rounded-xl bg-emerald-500/[0.07] border border-emerald-500/20 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                  <span className="flex items-center gap-2 font-medium text-emerald-300">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    Nakama Account Linked
+                  </span>
+                  <span className="font-mono text-[10px] text-slate-400 truncate max-w-[140px]" title={currentUser.nakamaUserId}>
+                    {currentUser.nakamaUserId.slice(0, 12)}…
+                  </span>
+                </div>
+              )}
+
               <div className="rounded-xl bg-white/[0.04] border border-white/[0.06] p-3.5">
                 <div className="text-xs font-semibold text-cream">One-time launch pass</div>
                 <p className="text-xs text-slate-400 leading-snug mt-1">
@@ -550,15 +566,17 @@ export const AuthModal: React.FC = () => {
 
               <div className="flex items-center justify-between gap-3 pt-1">
                 <button
+                  type="button"
                   onClick={logout}
-                  className="px-3 h-10 rounded-full text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/[0.06] flex items-center gap-2 cursor-default transition-surface"
+                  className="px-3 h-10 rounded-full text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/[0.06] flex items-center gap-2 cursor-pointer transition-surface"
                 >
                   <LogOut className="w-4 h-4" />
                   Sign out
                 </button>
                 <button
+                  type="button"
                   onClick={closeAuthModal}
-                  className="px-7 h-10 rounded-full bg-accent hover:bg-accent-hover text-sm font-bold text-on-accent shadow-glow cursor-default active:scale-[0.97] transition-[background-color,transform]"
+                  className="px-7 h-10 rounded-full bg-accent hover:bg-accent-hover text-sm font-bold text-on-accent shadow-glow cursor-pointer active:scale-[0.97] transition-[background-color,transform]"
                 >
                   Done
                 </button>
@@ -601,7 +619,7 @@ export const AuthModal: React.FC = () => {
                     role="tab"
                     aria-selected={view === id}
                     onClick={() => go(id)}
-                    className={`-mb-px pb-3 text-sm font-semibold cursor-default border-b-2 transition-surface ${
+                    className={`-mb-px pb-3 text-sm font-semibold cursor-pointer border-b-2 transition-surface ${
                       view === id ? 'border-accent text-cream' : 'border-transparent text-slate-500 hover:text-slate-300'
                     }`}
                   >
@@ -630,6 +648,48 @@ export const AuthModal: React.FC = () => {
               <div role="alert" className="p-3 rounded-input bg-danger/10 border border-danger/30 text-xs flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-danger" />
                 <span className="leading-relaxed text-slate-200">{errorMessage}</span>
+              </div>
+            )}
+
+            {/* Prominent Epic-style Google Sign-In at the top of Sign In / Register */}
+            {!needsVerification && (view === 'signin' || view === 'register') && (
+              <div className="space-y-3">
+                {googleBusy ? (
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/10 px-4 h-12 text-xs text-slate-200">
+                    <span className="flex items-center gap-2.5">
+                      <span className="w-4 h-4 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+                      Finish signing in with Google in your browser…
+                    </span>
+                    <button type="button" onClick={cancelGoogleSignIn} className={linkButton}>
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleGoogle}
+                    disabled={loading}
+                    className="w-full h-12 rounded-xl bg-white text-[#1f1f1f] hover:bg-slate-100 font-semibold text-sm flex items-center justify-center gap-2.5 shadow-sm transition-surface active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+                  >
+                    <svg viewBox="0 0 48 48" className="w-[18px] h-[18px]" aria-hidden="true">
+                      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                    </svg>
+                    <span>Continue with Google</span>
+                    {googleViaNakama && (
+                      <span className="ml-1 px-1.5 py-0.5 rounded-md bg-black/[0.08] text-[10px] font-bold uppercase tracking-wider text-[#333]">
+                        via Nakama
+                      </span>
+                    )}
+                  </button>
+                )}
+                <div className="flex items-center gap-3 text-xs text-slate-500">
+                  <span className="h-px flex-1 bg-white/[0.08]" />
+                  <span>or continue with email</span>
+                  <span className="h-px flex-1 bg-white/[0.08]" />
+                </div>
               </div>
             )}
 
@@ -691,42 +751,6 @@ export const AuthModal: React.FC = () => {
                 'Change password'
               )}
             </button>
-
-            {googleReady && !needsVerification && (view === 'signin' || view === 'register') && (
-              <div className="space-y-3">
-                <div className="flex items-center gap-3 text-xs text-slate-500">
-                  <span className="h-px flex-1 bg-white/[0.08]" />
-                  <span>or</span>
-                  <span className="h-px flex-1 bg-white/[0.08]" />
-                </div>
-                {googleBusy ? (
-                  <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.1] px-4 h-12 text-xs text-slate-300">
-                    <span className="flex items-center gap-2.5">
-                      <span className="w-4 h-4 border-2 border-accent border-t-transparent rounded-full animate-spin" />
-                      Finish signing in with Google in your browser…
-                    </span>
-                    <button type="button" onClick={cancelGoogleSignIn} className={linkButton}>
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleGoogle}
-                    disabled={loading}
-                    className="w-full h-12 rounded-xl bg-white text-[#1f1f1f] hover:bg-slate-100 font-semibold text-sm flex items-center justify-center gap-2.5 transition-surface active:scale-[0.99] disabled:opacity-60 cursor-default"
-                  >
-                    <svg viewBox="0 0 48 48" className="w-[18px] h-[18px]" aria-hidden="true">
-                      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-                      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-                      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-                      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-                    </svg>
-                    Continue with Google
-                  </button>
-                )}
-              </div>
-            )}
 
             <div className="flex items-center justify-between text-xs pt-1 gap-4">
               {needsVerification ? (

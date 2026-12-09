@@ -18,6 +18,7 @@ export const NumberTicker: React.FC<NumberTickerProps> = ({
   className = '',
 }) => {
   const [displayValue, setDisplayValue] = useState(value);
+  const currentValRef = useRef(value);
   const startValRef = useRef(value);
   const targetValRef = useRef(value);
   const startTimeRef = useRef<number | null>(null);
@@ -26,13 +27,16 @@ export const NumberTicker: React.FC<NumberTickerProps> = ({
   useEffect(() => {
     // If reduced motion is requested, snap immediately
     if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      currentValRef.current = value;
       setDisplayValue(value);
       targetValRef.current = value;
       startValRef.current = value;
       return;
     }
 
-    startValRef.current = displayValue;
+    if (currentValRef.current === value) return;
+
+    startValRef.current = currentValRef.current;
     targetValRef.current = value;
     startTimeRef.current = null;
 
@@ -41,15 +45,17 @@ export const NumberTicker: React.FC<NumberTickerProps> = ({
       const elapsed = timestamp - startTimeRef.current;
       const progress = Math.min(elapsed / duration, 1);
 
-      // Fast ease-out cubic curve (0.22, 1, 0.36, 1) approximation: 1 - (1 - progress)^3
+      // Fast ease-out cubic curve approximation: 1 - (1 - progress)^3
       const easeProgress = 1 - Math.pow(1 - progress, 3);
       const current = startValRef.current + (targetValRef.current - startValRef.current) * easeProgress;
 
+      currentValRef.current = current;
       setDisplayValue(current);
 
       if (progress < 1) {
         rafRef.current = requestAnimationFrame(animate);
       } else {
+        currentValRef.current = targetValRef.current;
         setDisplayValue(targetValRef.current);
       }
     };

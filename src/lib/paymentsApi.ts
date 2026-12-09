@@ -1,7 +1,8 @@
-// Client for the OneEngine payments service (coin bundles, wallet, Stripe checkout).
-// Every call goes through the desktop app's main process (electron/payments.cjs), which holds the session,
+// Client for Railbound coin packs (OneEngine Platform API + Stripe Checkout).
+// Every call goes through the desktop app's main process (electron/payments.cjs), which adds the sign-in,
 // only forwards a fixed set of routes and opens Stripe's checkout page itself. There is no browser fallback:
 // outside the desktop app the screen simply reports that payments are unavailable.
+// Coins are game currency: once Stripe confirms a payment, the game delivers it to the player's Railbound account.
 
 export interface CoinBundle {
   sku: string;
@@ -13,11 +14,6 @@ export interface CoinBundle {
   currency: string;
   badgeText?: string | null;
   sortOrder?: number;
-}
-
-export interface Wallet {
-  realCoins: number;
-  gameCoins: number;
 }
 
 export type OrderStatus = 'CREATED' | 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'EXPIRED' | 'REFUNDED';
@@ -55,17 +51,32 @@ async function call<T>(path: string, method = 'GET', body?: unknown, idempotency
   throw new PaymentsError(err?.error?.message || err?.message || 'Payments are not available right now.', res.status);
 }
 
-const newKey = () => `chk_${crypto.randomUUID().replace(/-/g, '')}`;
+const PRODUCT = 'railbound';
+
+interface Pack { id: string; coins: number; amountCents: number; currency: string; name: string; bonus: string }
+interface Order { orderId: string; packId: string; coins: number; amountCents: number; currency: string; status: string; createdAt: number; paidAt: number | null }
+
+// a paid order is the player's: the game delivers its coins the next time it talks to the server
+const STATUS: Record<string, OrderStatus> = { pending: 'PENDING', paid: 'COMPLETED', delivered: 'COMPLETED', expired: 'EXPIRED' };
+const toOrder = (o: Order): PaymentOrderInfo => ({
+  orderId: o.orderId, status: STATUS[o.status] ?? 'PENDING', bundleSku: o.packId, coinsToCredit: o.coins, amountMinor: o.amountCents,
+  currency: o.currency.toUpperCase(), createdAt: new Date(o.createdAt).toISOString(), completedAt: o.paidAt ? new Date(o.paidAt).toISOString() : null,
+});
 
 export const paymentsApi = {
   isAvailable: () => !!bridge(),
-  bundles: () => call<CoinBundle[]>('/api/v1/coin-bundles'),
-  wallet: () => call<Wallet>('/api/v1/wallet/me'),
-  orders: () => call<PaymentOrderInfo[]>('/api/v1/payments/orders'),
-  order: (orderId: string) => call<PaymentOrderInfo>(`/api/v1/payments/orders/${encodeURIComponent(orderId)}`),
+  bundles: async (): Promise<CoinBundle[]> => {
+    const r = await call<{ enabled: boolean; packs: Pack[] }>(`/v1/products/${PRODUCT}/coin-packs`);
+    if (!r.enabled) return [];
+    return r.packs.map((p, i) => ({
+      sku: p.id, title: p.name, baseCoins: p.coins, bonusCoins: 0, totalCoins: p.coins, fiatAmountMinor: p.amountCents,
+      currency: p.currency.toUpperCase(), badgeText: p.bonus ? `${p.bonus} bonus` : null, sortOrder: i,
+    }));
+  },
+  orders: async () => (await call<{ orders: Order[] }>('/v1/payments/orders')).orders.map(toOrder),
+  order: async (orderId: string) => toOrder(await call<Order>(`/v1/payments/orders/${encodeURIComponent(orderId)}`)),
   /** Creates the order and has the desktop app open Stripe's checkout page in the system browser. */
-  checkout: (bundleSku: string) =>
-    call<{ orderId: string; status: OrderStatus; opened: boolean }>('/api/v1/payments/checkout-sessions', 'POST', { bundleSku }, newKey()),
+  checkout: (packId: string) => call<{ orderId: string; opened: boolean }>('/v1/payments/checkout', 'POST', { productId: PRODUCT, packId }),
 };
 
 export const formatMoney = (minor: number, currency: string) => {
