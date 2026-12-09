@@ -62,11 +62,11 @@ async function rawFetch(baseUrl, route, method, body, token) {
   }
 }
 
-/** Stripe's hosted page only: nothing else is ever opened for a checkout. */
+/** Stripe's hosted page only (any path on checkout.stripe.com; Stripe changes its path layout): nothing else is ever opened. */
 function stripeCheckoutUrl(value) {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && url.hostname === 'checkout.stripe.com' && url.pathname.startsWith('/c/') && !url.username && !url.password
+    return url.protocol === 'https:' && url.hostname === 'checkout.stripe.com' && url.pathname.length > 1 && !url.username && !url.password
       ? url.href
       : '';
   } catch {

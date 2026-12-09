@@ -39,9 +39,13 @@ test('payments route allowlist rejects lookalikes and non-listed verbs', () => {
   assert.deepEqual(cleanBody('/v1/payments/checkout', { productId: 'railbound', packId: 'coins_1000', amount: 1 }), { productId: 'railbound', packId: 'coins_1000' });
 });
 
-test('stripe checkout url must be a hosted /c/ page', () => {
+test('stripe checkout url must be https on checkout.stripe.com', () => {
   const { stripeCheckoutUrl } = require('../electron/payments.cjs');
-  assert.ok(stripeCheckoutUrl('https://checkout.stripe.com/c/pay/cs_test_abc'));
+  assert.ok(stripeCheckoutUrl('https://checkout.stripe.com/c/pay/cs_test_abc#fid'));
+  assert.ok(stripeCheckoutUrl('https://checkout.stripe.com/g/pay/cs_test_abc'));
   assert.equal(stripeCheckoutUrl('https://checkout.stripe.com/'), '');
-  assert.equal(stripeCheckoutUrl('https://checkout.stripe.com/session/abc'), '');
+  assert.equal(stripeCheckoutUrl('http://checkout.stripe.com/c/pay/cs_test_abc'), '');
+  assert.equal(stripeCheckoutUrl('https://checkout.stripe.com.evil.example/c/pay/x'), '');
+  assert.equal(stripeCheckoutUrl('https://user:pw@checkout.stripe.com/c/pay/x'), '');
+  assert.equal(stripeCheckoutUrl('javascript:alert(1)'), '');
 });
